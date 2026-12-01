@@ -1259,6 +1259,29 @@ button.action svg { width: 18px; height: 18px; }
   font-size: 12px;
 }
 
+/* The JSON tree switch lives in the viewer bar and only appears for .json
+   files. It is a per-page preference: nothing is stored, and a reload brings
+   the default (on) back. */
+.viewer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: 2px;
+  padding: 0 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+.viewer-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .viewer-download {
   width: 34px;
   height: 34px;
@@ -1308,18 +1331,54 @@ button.action svg { width: 18px; height: 18px; }
   flex-direction: column;
   overflow: hidden;
 }
-.viewer-code {
+/* Line numbers and code scroll together; only the numbers stay pinned when the
+   text is scrolled sideways. Both columns use the same font and padding, which
+   is what keeps them aligned without a table. */
+.code-scroll {
   flex: 1;
   min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  overflow: auto;
+  background: var(--surface);
+  -webkit-overflow-scrolling: touch;
+}
+.code-ln {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 16px 12px 40px 16px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: right;
+  font: 13px/1.6 ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  white-space: pre;
+  user-select: none;
+}
+.viewer-code {
+  flex: 0 0 auto;
   margin: 0;
   padding: 16px 18px 40px;
-  overflow: auto;
   font: 13px/1.6 ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
   tab-size: 4;
   white-space: pre;
   color: var(--text);
   background: var(--surface);
-  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------- JSON ---------- */
+
+.viewer-doc.json {
+  width: min(100%, 1100px);
+  padding: 14px 20px 40px;
+  overflow: auto;
+  font-size: 13px;
+}
+.viewer-doc.json .json-formatter-row {
+  font-size: 13px;
 }
 .viewer-doc.text .sheet-note {
   flex-shrink: 0;

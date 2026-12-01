@@ -399,6 +399,11 @@
   // ffmpeg on the host is what makes a format the browser cannot decode
   // recoverable. The flag comes from the server with the page.
   var HAS_FFMPEG = body.getAttribute("data-ffmpeg") === "1";
+  // Whether .json opens as a collapsible tree. A page-level preference: it is
+  // on for every visit, nothing is stored, and it lasts as long as the tab.
+  var jsonTree = true;
+  var $jsonToggle = document.getElementById("jsonToggle");
+  var $jsonTree = document.getElementById("jsonTree");
 
   var viewerMode = "";
   var viewerRel = "";
@@ -435,6 +440,7 @@
     $viewerDoc.hidden = true;
     $viewerFrame.hidden = true;
     $viewerTools.hidden = true;
+    $jsonToggle.hidden = true;
     $viewerDoc.className = "viewer-doc";
     $viewerStage.classList.remove("panning");
     setRotation(0);
@@ -497,6 +503,10 @@
     loadViewerMeta(rel, seq);
     var ext = name.split(".").pop().toLowerCase();
 
+    // The tree switch is only meaningful for JSON, and only inside the viewer.
+    $jsonTree.checked = jsonTree;
+    $jsonToggle.hidden = ext !== "json";
+
     if (isImageExt(ext)) {
       var rendered = row ? row.getAttribute("data-viewer") : "";
       return showViewerImage(rel, seq, rendered);
@@ -512,6 +522,7 @@
     if (ext === "docx") return showDocx(rel, seq);
     if (ext === "xlsx" || ext === "xls") return showSheet(rel, seq, false);
     if (ext === "csv") return showSheet(rel, seq, true);
+    if (ext === "json" && jsonTree) return showJSON(rel, seq);
     if (isTextExt(ext) || isTextBaseName(name)) return showText(rel, seq);
     return viewerNote(t("previewFailed"));
   }
@@ -733,6 +744,16 @@
   }
   document.getElementById("rotateImg").addEventListener("click", rotateImage);
 
+  // Switching renderers rebuilds the viewer: the tree and the text view share
+  // nothing, and re-opening also refreshes the footer. The choice is not
+  // stored anywhere — it lasts as long as the tab.
+  $jsonTree.addEventListener("change", function () {
+    jsonTree = $jsonTree.checked;
+    if (viewerMode !== "doc" || !viewerRel) return;
+    if (viewerRel.split(".").pop().toLowerCase() !== "json") return;
+    openViewer(viewerRel);
+  });
+
   // Text is decoded here rather than by response.text(): a log from a Windows
   // box is often GBK, and a page of mojibake is worse than a slower path.
   function decodeText(buf) {
@@ -768,12 +789,62 @@
       var lines = decodeText(buf).split("\n");
       var clipped = lines.length > TEXT_MAX_LINES;
       if (clipped) lines = lines.slice(0, TEXT_MAX_LINES);
+      // Line numbers are a second <pre> pinned to the left edge rather than one
+      // element per line: 5000 lines would be 10000 nodes, and both columns stay
+      // aligned because they share the same font, line height and padding.
+      var numbers = [];
+      for (var n = 1; n <= lines.length; n++) numbers.push(n);
       var html = "";
       if (clipped) {
         html += '<p class="sheet-note">' + esc(t("rowsOmitted", [TEXT_MAX_LINES])) + "</p>";
       }
+      html += '<div class="code-scroll">';
+      html += '<pre class="code-ln" aria-hidden="true">' + numbers.join("\n") + "</pre>";
       html += '<pre class="viewer-code">' + esc(lines.join("\n")) + "</pre>";
+      html += "</div>";
       $viewerDoc.innerHTML = html;
+    } catch (e) {
+      if (seq === viewSeq) viewerNote(t("previewFailed"));
+    }
+  }
+
+  // json-formatter-js: 14 KB, no dependencies, folds on click and injects its
+  // own stylesheet. A tree is worth a small library rather than a hand-rolled
+  // recursive renderer that would need the same folding, counts and colours.
+  async function showJSON(rel, seq) {
+    viewerMode = "doc";
+    $viewerDoc.className = "viewer-doc json";
+    $viewerDoc.hidden = false;
+    $viewerDoc.innerHTML = '<div class="viewer-note">' + esc(t("previewLoading")) + "</div>";
+    try {
+      await loadScript(vendorURL("json-formatter.umd.js"));
+      if (seq !== viewSeq) return;
+      var res = await fetch(fileURL(rel, true));
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var buf = await res.arrayBuffer();
+      if (seq !== viewSeq) return;
+      if (buf.byteLength > TEXT_MAX_BYTES) {
+        return viewerNote(t("textTooLarge", [TEXT_MAX_LABEL]));
+      }
+      var data;
+      try {
+        data = JSON.parse(decodeText(buf));
+      } catch (_) {
+        // A .json file that does not parse is still a text file worth reading;
+        // an error page would hide the very thing that explains the failure.
+        return showText(rel, seq);
+      }
+      if (seq !== viewSeq) return;
+      var dark = window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var formatter = new window.JSONFormatter(data, 1, {
+        theme: dark ? "dark" : "light",
+        hoverPreviewEnabled: true,
+        animateOpen: false,
+        animateClose: false,
+      });
+      $viewerDoc.innerHTML = "";
+      $viewerDoc.appendChild(formatter.render());
     } catch (e) {
       if (seq === viewSeq) viewerNote(t("previewFailed"));
     }

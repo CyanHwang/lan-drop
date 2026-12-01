@@ -185,6 +185,7 @@ type pageData struct {
 	ZoomOut      string
 	ZoomFit      string
 	Rotate       string
+	JSONTree     string
 	SharedFolder string
 	DropHere     string
 
@@ -235,6 +236,7 @@ var runtimeMsgs = map[string]i18n.Msg{
 	"zoomOut":         i18n.WebZoomOut,
 	"zoomFit":         i18n.WebZoomFit,
 	"rotate":          i18n.WebRotate,
+	"jsonTree":        i18n.WebJSONTree,
 	"textTooLarge":    i18n.WebTextTooLarge,
 	"createdAt":       i18n.WebCreatedLabel,
 	"modified":        i18n.WebModified,
@@ -372,6 +374,7 @@ func newPage(lang i18n.Lang, r *http.Request) *pageData {
 		ZoomOut:      i18n.T(lang, i18n.WebZoomOut),
 		ZoomFit:      i18n.T(lang, i18n.WebZoomFit),
 		Rotate:       i18n.T(lang, i18n.WebRotate),
+		JSONTree:     i18n.T(lang, i18n.WebJSONTree),
 		SharedFolder: i18n.T(lang, i18n.WebSharedFolder),
 		DropHere:     i18n.T(lang, i18n.WebDropHere),
 		GoHome:       i18n.T(lang, i18n.WebGoHome),

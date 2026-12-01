@@ -81,6 +81,10 @@
       <button type="button" id="zoomFit" aria-label="{{.ZoomFit}}" title="{{.ZoomFit}}">⤢</button>
       <button type="button" id="rotateImg" aria-label="{{.Rotate}}" title="{{.Rotate}}">{{template "icoRotate"}}</button>
     </span>
+    <label class="viewer-toggle" id="jsonToggle" hidden>
+      <input type="checkbox" id="jsonTree" checked>
+      <span>{{.JSONTree}}</span>
+    </label>
     <button type="button" class="viewer-download" id="viewerDownload" aria-label="{{.Download}}" title="{{.Download}}">{{template "icoDownload"}}</button>
     <button type="button" class="viewer-close" id="viewerClose" aria-label="{{.Close}}" title="{{.Close}}">{{template "icoClose"}}</button>
   </div>

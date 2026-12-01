@@ -177,6 +177,7 @@ const (
 	WebZoomOut         Msg = "web.zoomOut"
 	WebZoomFit         Msg = "web.zoomFit"
 	WebRotate          Msg = "web.rotate"
+	WebJSONTree        Msg = "web.jsonTree"
 	WebTextTooLarge    Msg = "web.textTooLarge"
 	WebCreatedLabel    Msg = "web.createdLabel"
 	WebModified        Msg = "web.modified"
@@ -335,6 +336,7 @@ var catalogue = map[Lang]map[Msg]string{
 		WebZoomOut:         "Zoom out",
 		WebZoomFit:         "Fit to window",
 		WebRotate:          "Rotate 90°",
+		WebJSONTree:        "Tree",
 		WebTextTooLarge:    "This file is too large to preview (limit %s). Download it instead.",
 		WebCreatedLabel:    "Created",
 		WebModified:        "Modified",
@@ -491,6 +493,7 @@ var catalogue = map[Lang]map[Msg]string{
 		WebZoomOut:         "缩小",
 		WebZoomFit:         "适应窗口",
 		WebRotate:          "顺时针旋转 90°",
+		WebJSONTree:        "树形",
 		WebTextTooLarge:    "文件过大，无法预览（上限 %s），请下载后查看",
 		WebCreatedLabel:    "创建时间",
 		WebModified:        "修改时间",
