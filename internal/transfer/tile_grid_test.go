@@ -21,7 +21,7 @@ func TestParseTileGrid(t *testing.T) {
 			{"stream_index":3,"tile_horizontal_offset":512,"tile_vertical_offset":512}
 		]}]}]}`)
 
-	g := parseTileGrid(raw)
+	g := parseMediaProbe(raw).Grid
 	if g == nil {
 		t.Fatal("grid not recognised")
 	}
@@ -45,7 +45,7 @@ func TestParseTileGridIgnoresSingleTile(t *testing.T) {
 	raw := []byte(`{"stream_groups":[{"type":"Tile Grid","components":[{
 		"nb_tiles":1,"coded_width":512,"coded_height":512,"width":512,"height":512,
 		"subcomponents":[{"stream_index":0,"tile_horizontal_offset":0,"tile_vertical_offset":0}]}]}]}`)
-	if g := parseTileGrid(raw); g != nil {
+	if g := parseMediaProbe(raw).Grid; g != nil {
 		t.Fatalf("a single-tile file must use the plain path, got %d tiles", len(g.Tiles))
 	}
 }
@@ -58,7 +58,7 @@ func TestParseTileGridFallsBackToCodedSize(t *testing.T) {
 			{"stream_index":0,"tile_horizontal_offset":0,"tile_vertical_offset":0},
 			{"stream_index":1,"tile_horizontal_offset":512,"tile_vertical_offset":0}
 		]}]}]}`)
-	g := parseTileGrid(raw)
+	g := parseMediaProbe(raw).Grid
 	if g == nil || g.Width != 1024 || g.Height != 512 {
 		t.Fatalf("grid = %+v, want the coded 1024x512", g)
 	}
@@ -66,7 +66,13 @@ func TestParseTileGridFallsBackToCodedSize(t *testing.T) {
 
 func TestParseTileGridRejectsGarbage(t *testing.T) {
 	for _, raw := range []string{"", "not json", `{"stream_groups":[]}`} {
-		if g := parseTileGrid([]byte(raw)); g != nil {
+		p := parseMediaProbe([]byte(raw))
+		if p == nil {
+			// Unparsable output means "no probe"; the caller keeps the plain
+			// single-stream path.
+			continue
+		}
+		if p.Grid != nil {
 			t.Fatalf("%q produced a grid", raw)
 		}
 	}
@@ -84,11 +90,11 @@ func TestTileGridForPlainFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g := tileGridFor(path, st); g != nil {
-		t.Fatalf("plain file reported a %d-tile grid", len(g.Tiles))
+	if g := mediaProbeFor(path, st); g != nil && g.Grid != nil {
+		t.Fatalf("plain file reported a %d-tile grid", len(g.Grid.Tiles))
 	}
 	// A second call must come from the cache and still answer the same way.
-	if g := tileGridFor(path, st); g != nil {
+	if g := mediaProbeFor(path, st); g != nil && g.Grid != nil {
 		t.Fatal("cached answer changed")
 	}
 }

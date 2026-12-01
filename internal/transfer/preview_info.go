@@ -72,11 +72,21 @@ func (s *Server) handlePreviewInfo(w http.ResponseWriter, r *http.Request) {
 		//
 		// A tiled photo is worse than useless: every tile is its own stream, so
 		// the first one describes 512x512 rather than the picture. The grid
-		// probe knows the real size.
-		if g := tileGridFor(abs, st); g != nil {
-			meta = previewMeta{Width: g.Width, Height: g.Height}
+		// probe knows the real size, and the container knows whether that size
+		// is displayed turned by a quarter.
+		if probe := mediaProbeFor(abs, st); probe != nil && probe.Grid != nil {
+			w, h := probe.Grid.Width, probe.Grid.Height
+			if rot := readHeifTransform(abs); rot.swapped() {
+				w, h = h, w
+			}
+			meta = previewMeta{Width: w, Height: h}
 		} else {
 			meta = s.probeMeta(abs, false)
+			// A single-tile HEIF still carries its rotation in the container,
+			// and the viewer shows the rotated picture.
+			if rot := readHeifTransform(abs); rot.swapped() {
+				meta.Width, meta.Height = meta.Height, meta.Width
+			}
 		}
 	default:
 		// Markdown, PDF, docx, xlsx: there is nothing here the viewer does not

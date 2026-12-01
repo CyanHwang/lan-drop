@@ -65,8 +65,9 @@ const (
 	thumbDiskCap = 256 << 20
 	// thumbRenderVersion is part of the key so a change to the renderer cannot
 	// serve last week's renditions for seven days. v3 assembles tiled HEIC
-	// pictures: v2 cached the top-left tile of every tiled photo, scaled up.
-	thumbRenderVersion = "v3"
+	// pictures; v4 applies the container's rotation, which v3 left lying on
+	// its side.
+	thumbRenderVersion = "v4"
 	// thumbTimeout bounds one ffmpeg run. A damaged file must not hold a
 	// worker forever.
 	thumbTimeout = 20 * time.Second
@@ -528,23 +529,43 @@ func (s *Server) ffmpegThumb(abs string, st os.FileInfo, edge int, cover bool) (
 		tail = fmt.Sprintf(",scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d",
 			edge, edge, edge, edge)
 	}
+
+	var grid *tileGrid
+	if !isVideoName(abs) {
+		if probe := mediaProbeFor(abs, st); probe != nil {
+			grid = probe.Grid
+		}
+		// A tiled photo needs its grid assembled before it can be scaled;
+		// without this the first tile alone is scaled up and the preview is a
+		// fragment of the picture.
+		//
+		// HEIF also keeps orientation in the container, which ffmpeg reports as
+		// a display matrix but does not apply — the picture came out on its
+		// side. Rotate before scaling. `-noautorotate` in run() keeps the two
+		// from ever stacking on a build that would apply it.
+		if stillFrameFormat(abs) {
+			if rot := readHeifTransform(abs).filter(); rot != "" {
+				tail = "," + rot + strings.TrimPrefix(tail, ",")
+			}
+		}
+	}
+
 	plain := "[0:v]" + strings.TrimPrefix(tail, ",") + "[v]"
 	filter := plain
-	var grid *tileGrid
-	// A tiled photo needs its grid assembled before it can be scaled; without
-	// this the first tile alone is scaled up and the preview is a fragment of
-	// the picture.
-	if !isVideoName(abs) {
-		if g := tileGridFor(abs, st); g != nil {
-			grid = g
-			filter = g.chain(tail)
-		}
+	if grid != nil {
+		filter = grid.chain(tail)
 	}
 
 	run := func(seek, fc string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), thumbTimeout)
 		defer cancel()
 		args := []string{"-nostdin", "-loglevel", "error"}
+		// The rotation for a still picture comes from its container below, so
+		// ffmpeg must not add its own. For video, autorotate is exactly what a
+		// phone clip needs.
+		if !isVideoName(abs) {
+			args = append(args, "-noautorotate")
+		}
 		if seek != "" {
 			// Before -i, so ffmpeg seeks the container instead of decoding
 			// every frame up to that point.

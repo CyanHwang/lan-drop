@@ -28,9 +28,9 @@ const (
 	// gridMaxTiles bounds the filter graph. A 12 MP photo uses 48 tiles; a
 	// pathological file must not build a thousand-input graph.
 	gridMaxTiles = 256
-	// gridCacheLimit keeps the probe cache from growing with every file ever
+	// probeCacheLimit keeps the probe cache from growing with every file ever
 	// listed. The entries are tiny, but "never freed" is still a leak.
-	gridCacheLimit = 4096
+	probeCacheLimit = 4096
 )
 
 type tileRef struct {
@@ -69,10 +69,16 @@ func (g *tileGrid) chain(tail string) string {
 		inputs.String(), len(g.Tiles), layout.String(), g.Width, g.Height, tail)
 }
 
-// probeTileGrid asks ffprobe how the picture is split. It returns nil for
-// single-tile files, for a missing ffprobe, and for anything it cannot parse —
-// in every one of those cases the plain single-stream path still works.
-func probeTileGrid(abs string) *tileGrid {
+// mediaProbe is what one ffprobe launch can tell the renderer about a still
+// picture or a video: how a tiled picture is assembled.
+type mediaProbe struct {
+	Grid *tileGrid
+}
+
+// probeMedia asks ffprobe how the picture is split. It returns nil for a
+// missing ffprobe and an empty probe for anything it cannot parse — in both
+// cases the plain single-stream path still works.
+func probeMedia(abs string) *mediaProbe {
 	bin := FfprobePath()
 	if bin == "" {
 		return nil
@@ -86,13 +92,13 @@ func probeTileGrid(abs string) *tileGrid {
 	if err != nil {
 		return nil
 	}
-	return parseTileGrid(out)
+	return parseMediaProbe(out)
 }
 
-// parseTileGrid reads the one shape of ffprobe's answer that matters. Kept
+// parseMediaProbe reads the one shape of ffprobe's answer that matters. Kept
 // separate from the process call so the offsets can be tested without a
 // 48-tile photo on disk.
-func parseTileGrid(out []byte) *tileGrid {
+func parseMediaProbe(out []byte) *mediaProbe {
 	var doc struct {
 		Groups []struct {
 			Type       string `json:"type"`
@@ -113,6 +119,8 @@ func parseTileGrid(out []byte) *tileGrid {
 	if err := json.Unmarshal(out, &doc); err != nil {
 		return nil
 	}
+
+	res := &mediaProbe{}
 
 	for _, grp := range doc.Groups {
 		if !strings.EqualFold(grp.Type, "Tile Grid") || len(grp.Components) == 0 {
@@ -145,42 +153,43 @@ func parseTileGrid(out []byte) *tileGrid {
 		if len(g.Tiles) < 2 {
 			continue
 		}
-		return g
+		res.Grid = g
+		break
 	}
-	return nil
+	return res
 }
 
-type gridEntry struct {
-	grid *tileGrid
+type probeEntry struct {
+	probe *mediaProbe
 }
 
 var (
-	gridCache      sync.Map
-	gridCacheCount atomic.Int64
+	probeCache      sync.Map
+	probeCacheCount atomic.Int64
 )
 
-// tileGridFor memoises the probe. A folder of photos would otherwise pay one
+// mediaProbeFor memoises the probe. A folder of photos would otherwise pay one
 // ffprobe launch per rendered size, and the answer only changes when the file
 // does — which is what the size and mtime in the key are for.
-func tileGridFor(abs string, st os.FileInfo) *tileGrid {
+func mediaProbeFor(abs string, st os.FileInfo) *mediaProbe {
 	key := abs
 	if st != nil {
 		key += "|" + strconv.FormatInt(st.Size(), 10) + "|" +
 			strconv.FormatInt(st.ModTime().UnixNano(), 10)
 	}
-	if v, ok := gridCache.Load(key); ok {
-		return v.(gridEntry).grid
+	if v, ok := probeCache.Load(key); ok {
+		return v.(probeEntry).probe
 	}
 
-	g := probeTileGrid(abs)
-	if gridCacheCount.Load() >= gridCacheLimit {
-		gridCache.Range(func(k, _ any) bool {
-			gridCache.Delete(k)
+	p := probeMedia(abs)
+	if probeCacheCount.Load() >= probeCacheLimit {
+		probeCache.Range(func(k, _ any) bool {
+			probeCache.Delete(k)
 			return true
 		})
-		gridCacheCount.Store(0)
+		probeCacheCount.Store(0)
 	}
-	gridCache.Store(key, gridEntry{grid: g})
-	gridCacheCount.Add(1)
-	return g
+	probeCache.Store(key, probeEntry{probe: p})
+	probeCacheCount.Add(1)
+	return p
 }
