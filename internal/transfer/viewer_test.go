@@ -53,28 +53,35 @@ func TestPageUsesRowMenu(t *testing.T) {
 // guess from an extension whether a preview component exists.
 func TestPageMarksViewableFiles(t *testing.T) {
 	_, base, root, _ := newTestServer(t)
-	for _, n := range []string{"photo.jpg", "notes.md", "sheet.xlsx", "clip.mp4", "plain.txt"} {
+	files := []string{
+		"photo.jpg", "notes.md", "sheet.xlsx", "clip.mp4",
+		// Text is viewable: logs, configs and source code are what people open
+		// most often on a phone, and a download prompt is a poor answer.
+		"plain.txt", "report.csv", "main.go", "server.log", "app.ini", "Dockerfile",
+		"data.bin",
+	}
+	for _, n := range files {
 		if err := os.WriteFile(filepath.Join(root, n), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	_, body := getPage(t, base+"/s/test/", nil)
-	for _, n := range []string{"photo.jpg", "notes.md", "sheet.xlsx", "clip.mp4"} {
+	for _, n := range files[:len(files)-1] {
 		tag := rowTag(body, n)
 		if !strings.Contains(tag, `data-view="1"`) {
 			t.Fatalf("%s is not marked viewable: %s", n, tag)
 		}
 	}
-	if tag := rowTag(body, "plain.txt"); !strings.Contains(tag, `data-view="0"`) {
-		t.Fatalf("plain.txt should not be viewable: %s", tag)
+	if tag := rowTag(body, "data.bin"); !strings.Contains(tag, `data-view="0"`) {
+		t.Fatalf("an unknown binary should not be viewable: %s", tag)
 	}
 	// The file name itself is the second way into the viewer.
-	if !strings.Contains(body, `data-view-open="note.md"`) && !strings.Contains(body, `data-view-open="notes.md"`) {
+	if !strings.Contains(body, `data-view-open="notes.md"`) {
 		t.Fatal("viewable file name is not clickable")
 	}
-	if strings.Contains(body, `data-view-open="plain.txt"`) {
-		t.Fatal("plain.txt name should not open the viewer")
+	if strings.Contains(body, `data-view-open="data.bin"`) {
+		t.Fatal("an unknown binary name should not open the viewer")
 	}
 	if tag := rowTag(body, "photo.jpg"); !strings.Contains(tag, "data-created=") || !strings.Contains(tag, "data-modified=") {
 		t.Fatalf("viewer metadata missing from row: %s", tag)
@@ -166,6 +173,33 @@ func TestPreviewURLsCarryRendererVersion(t *testing.T) {
 	}
 	if tag := rowTag(body, "scan.tiff"); !strings.Contains(tag, "v="+thumbRenderVersion+"-") {
 		t.Fatalf("viewer URL does not identify the renderer: %s", tag)
+	}
+}
+
+// CSV and source files come back as text: the viewer reads them with
+// fetch().text(), and a .html file must never be served as text/html — this
+// page shows it, it does not run it.
+func TestInlineTextContentTypes(t *testing.T) {
+	_, base, root, _ := newTestServer(t)
+	cases := map[string]string{
+		"report.csv": "text/csv; charset=utf-8",
+		"main.go":    "text/plain; charset=utf-8",
+		"page.html":  "text/plain; charset=utf-8",
+		"app.ini":    "text/plain; charset=utf-8",
+		"server.log": "text/plain; charset=utf-8",
+	}
+	for name, want := range cases {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("a,b\n1,2\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		resp := do(t, "GET", base+"/api/download?share=test&path="+name+"&inline=1", nil, nil)
+		resp.Body.Close()
+		if got := resp.Header.Get("Content-Type"); got != want {
+			t.Fatalf("%s Content-Type = %q, want %q", name, got, want)
+		}
+		if cd := resp.Header.Get("Content-Disposition"); !strings.HasPrefix(cd, "inline;") {
+			t.Fatalf("%s Content-Disposition = %q", name, cd)
+		}
 	}
 }
 

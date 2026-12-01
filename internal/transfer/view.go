@@ -184,6 +184,7 @@ type pageData struct {
 	ZoomIn       string
 	ZoomOut      string
 	ZoomFit      string
+	Rotate       string
 	SharedFolder string
 	DropHere     string
 
@@ -233,6 +234,8 @@ var runtimeMsgs = map[string]i18n.Msg{
 	"zoomIn":          i18n.WebZoomIn,
 	"zoomOut":         i18n.WebZoomOut,
 	"zoomFit":         i18n.WebZoomFit,
+	"rotate":          i18n.WebRotate,
+	"textTooLarge":    i18n.WebTextTooLarge,
 	"createdAt":       i18n.WebCreatedLabel,
 	"modified":        i18n.WebModified,
 	"size":            i18n.WebSize,
@@ -368,6 +371,7 @@ func newPage(lang i18n.Lang, r *http.Request) *pageData {
 		ZoomIn:       i18n.T(lang, i18n.WebZoomIn),
 		ZoomOut:      i18n.T(lang, i18n.WebZoomOut),
 		ZoomFit:      i18n.T(lang, i18n.WebZoomFit),
+		Rotate:       i18n.T(lang, i18n.WebRotate),
 		SharedFolder: i18n.T(lang, i18n.WebSharedFolder),
 		DropHere:     i18n.T(lang, i18n.WebDropHere),
 		GoHome:       i18n.T(lang, i18n.WebGoHome),
@@ -790,7 +794,43 @@ func (s *Server) viewable(name string) bool {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".heic", ".heif", ".avif":
 		return s.ffmpegPath() != ""
-	case ".md", ".markdown", ".pdf", ".docx", ".xlsx", ".xls":
+	case ".md", ".markdown", ".pdf", ".docx", ".xlsx", ".xls", ".csv":
+		return true
+	}
+	return isTextName(name)
+}
+
+// textExtensions are shown as plain text. The list is deliberately generous: a
+// code file nobody can open is worse than one shown without highlighting, and
+// the viewer never executes what it displays.
+var textExtensions = map[string]bool{
+	".txt": true, ".log": true, ".text": true, ".out": true,
+	".ini": true, ".conf": true, ".cfg": true, ".config": true,
+	".properties": true, ".env": true, ".toml": true,
+	".yaml": true, ".yml": true, ".json": true, ".jsonl": true, ".ndjson": true,
+	".xml": true, ".html": true, ".htm": true, ".xhtml": true,
+	".css": true, ".scss": true, ".less": true,
+	".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".tsx": true, ".jsx": true,
+	".go": true, ".py": true, ".rb": true, ".php": true, ".pl": true, ".lua": true,
+	".java": true, ".kt": true, ".kts": true, ".scala": true, ".groovy": true,
+	".c": true, ".h": true, ".cc": true, ".cpp": true, ".cxx": true, ".hpp": true, ".hh": true,
+	".cs": true, ".rs": true, ".swift": true, ".m": true, ".mm": true, ".dart": true,
+	".sh": true, ".bash": true, ".zsh": true, ".fish": true,
+	".bat": true, ".cmd": true, ".ps1": true, ".psm1": true,
+	".sql": true, ".graphql": true, ".gql": true, ".proto": true, ".thrift": true,
+	".patch": true, ".diff": true, ".gitignore": true, ".dockerignore": true,
+	".editorconfig": true, ".gitattributes": true, ".npmrc": true, ".gitmodules": true,
+}
+
+// isTextName covers both extensions and the handful of extension-less files a
+// developer actually opens.
+func isTextName(name string) bool {
+	if textExtensions[strings.ToLower(filepath.Ext(name))] {
+		return true
+	}
+	switch strings.ToLower(name) {
+	case "makefile", "dockerfile", "containerfile", "license", "licence",
+		"readme", "changelog", "procfile", "gemfile", "rakefile", "vagrantfile":
 		return true
 	}
 	return false

@@ -387,6 +387,7 @@
 
   var $viewer = document.getElementById("viewer");
   var $viewerStage = document.getElementById("viewerStage");
+  var $viewerImgWrap = document.getElementById("viewerImgWrap");
   var $viewerImg = document.getElementById("viewerImg");
   var $viewerVideo = document.getElementById("viewerVideo");
   var $viewerDoc = document.getElementById("viewerDoc");
@@ -405,6 +406,9 @@
   // preview paint over the second one after its fetch finishes.
   var viewSeq = 0;
   var zoom = { scale: 1, x: 0, y: 0 };
+  // Quarter turns applied to the picture, clockwise. 0/90/180/270; the rotate
+  // button cycles through them and 270 comes back to 0.
+  var imgRotation = 0;
   var drag = null;
   var scriptCache = {};
 
@@ -426,13 +430,17 @@
 
   function resetViewer() {
     viewerMode = "";
-    $viewerImg.hidden = true;
+    $viewerImgWrap.hidden = true;
     $viewerVideo.hidden = true;
     $viewerDoc.hidden = true;
     $viewerFrame.hidden = true;
     $viewerTools.hidden = true;
     $viewerDoc.className = "viewer-doc";
     $viewerStage.classList.remove("panning");
+    setRotation(0);
+    // The table's scroll listener belongs to the DOM that is about to be
+    // replaced; dropping the state stops it from appending to a dead node.
+    sheetState = null;
     $viewerImg.removeAttribute("src");
     // Not just visual: without this, closing the viewer leaves the audio
     // playing behind the listing. The handlers are cleared first — load() on
@@ -502,8 +510,34 @@
       return;
     }
     if (ext === "docx") return showDocx(rel, seq);
-    if (ext === "xlsx" || ext === "xls") return showSheet(rel, seq);
+    if (ext === "xlsx" || ext === "xls") return showSheet(rel, seq, false);
+    if (ext === "csv") return showSheet(rel, seq, true);
+    if (isTextExt(ext) || isTextBaseName(name)) return showText(rel, seq);
     return viewerNote(t("previewFailed"));
+  }
+
+  // Mirrors the server's viewable() list: anything it marks viewable and the
+  // browser cannot render itself is text. Keeping the two in step matters only
+  // for the row menu; this list decides how to draw it.
+  var TEXT_EXTS = ["txt", "log", "text", "out", "ini", "conf", "cfg", "config",
+    "properties", "env", "toml", "yaml", "yml", "json", "jsonl", "ndjson",
+    "xml", "html", "htm", "xhtml", "css", "scss", "less",
+    "js", "mjs", "cjs", "ts", "tsx", "jsx", "go", "py", "rb", "php", "pl", "lua",
+    "java", "kt", "kts", "scala", "groovy", "c", "h", "cc", "cpp", "cxx", "hpp",
+    "hh", "cs", "rs", "swift", "m", "mm", "dart", "sh", "bash", "zsh", "fish",
+    "bat", "cmd", "ps1", "psm1", "sql", "graphql", "gql", "proto", "thrift",
+    "patch", "diff", "gitignore", "dockerignore", "editorconfig", "gitattributes",
+    "npmrc", "gitmodules"];
+
+  var TEXT_NAMES = ["makefile", "dockerfile", "containerfile", "license", "licence",
+    "readme", "changelog", "procfile", "gemfile", "rakefile", "vagrantfile"];
+
+  function isTextExt(ext) {
+    return TEXT_EXTS.indexOf(ext) >= 0;
+  }
+
+  function isTextBaseName(name) {
+    return TEXT_NAMES.indexOf(name.toLowerCase()) >= 0;
   }
 
   function isImageExt(ext) {
@@ -557,9 +591,10 @@
 
   function showViewerImage(rel, seq, rendered) {
     viewerMode = "image";
-    $viewerImg.hidden = false;
+    $viewerImgWrap.hidden = false;
     $viewerTools.hidden = false;
     $viewerStage.classList.add("panning");
+    setRotation(0);
     $viewerImg.onload = function () { if (seq === viewSeq) fitImage(); };
     $viewerImg.onerror = function () { if (seq === viewSeq) viewerNote(t("previewFailed")); };
     // A server-rendered 1600 px JPEG when the browser cannot display the
@@ -603,13 +638,27 @@
       "&path=" + encodeURIComponent(rel));
   }
 
+  // Rotation lives on the <img>; pan and zoom live on the wrapper around it.
+  // One element cannot scale from its top-left corner and rotate about its own
+  // centre at the same time without a different matrix for every angle.
+  function setRotation(deg) {
+    imgRotation = ((deg % 360) + 360) % 360;
+    $viewerImg.style.transform = imgRotation ? "rotate(" + imgRotation + "deg)" : "";
+  }
+
   function fitImage() {
     var iw = $viewerImg.naturalWidth;
     var ih = $viewerImg.naturalHeight;
     if (!iw || !ih) return;
     var sw = $viewerStage.clientWidth;
     var sh = $viewerStage.clientHeight;
-    var s = Math.min(sw / iw, sh / ih, 1);
+    // A quarter turn swaps the sides the picture has to fit into, while the
+    // wrapper keeps its unrotated layout size — which is what the offset is
+    // computed from.
+    var quarter = imgRotation % 180 !== 0;
+    var vw = quarter ? ih : iw;
+    var vh = quarter ? iw : ih;
+    var s = Math.min(sw / vw, sh / vh, 1);
     zoom.scale = s;
     zoom.x = (sw - iw * s) / 2;
     zoom.y = (sh - ih * s) / 2;
@@ -617,7 +666,7 @@
   }
 
   function applyZoom() {
-    $viewerImg.style.transform =
+    $viewerImgWrap.style.transform =
       "translate(" + zoom.x + "px," + zoom.y + "px) scale(" + zoom.scale + ")";
     $zoomPct.textContent = Math.round(zoom.scale * 100) + "%";
   }
@@ -639,7 +688,7 @@
   }
 
   $viewerStage.addEventListener("wheel", function (e) {
-    if (viewerMode !== "image" || $viewerImg.hidden) return;
+    if (viewerMode !== "image" || $viewerImgWrap.hidden) return;
     e.preventDefault();
     var r = $viewerStage.getBoundingClientRect();
     setZoomAt(e.clientX - r.left, e.clientY - r.top,
@@ -647,7 +696,7 @@
   }, { passive: false });
 
   $viewerStage.addEventListener("pointerdown", function (e) {
-    if (viewerMode !== "image" || $viewerImg.hidden) return;
+    if (viewerMode !== "image" || $viewerImgWrap.hidden) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: zoom.x, oy: zoom.y };
     try { $viewerStage.setPointerCapture(e.pointerId); } catch (_) { /* older browser */ }
     $viewerImg.classList.add("dragging");
@@ -674,6 +723,61 @@
   document.getElementById("zoomIn").addEventListener("click", function () { zoomAtCenter(1.25); });
   document.getElementById("zoomOut").addEventListener("click", function () { zoomAtCenter(0.8); });
   document.getElementById("zoomFit").addEventListener("click", fitImage);
+
+  // Each click is a quarter turn clockwise; the fourth returns to the original
+  // orientation. It refits because the usable area changed shape.
+  function rotateImage() {
+    if (viewerMode !== "image") return;
+    setRotation(imgRotation + 90);
+    fitImage();
+  }
+  document.getElementById("rotateImg").addEventListener("click", rotateImage);
+
+  // Text is decoded here rather than by response.text(): a log from a Windows
+  // box is often GBK, and a page of mojibake is worse than a slower path.
+  function decodeText(buf) {
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    } catch (_) {
+      try {
+        return new TextDecoder("gbk").decode(buf);
+      } catch (_) { /* no GBK support: fall through */ }
+    }
+    return new TextDecoder("utf-8").decode(buf);
+  }
+
+  // 2 MB and 5000 lines: enough for a build log or a source file, small enough
+  // that one <pre> stays responsive.
+  var TEXT_MAX_BYTES = 2 << 20;
+  var TEXT_MAX_LINES = 5000;
+  var TEXT_MAX_LABEL = "2 MB";
+
+  async function showText(rel, seq) {
+    viewerMode = "doc";
+    $viewerDoc.className = "viewer-doc text";
+    $viewerDoc.hidden = false;
+    $viewerDoc.innerHTML = '<div class="viewer-note">' + esc(t("previewLoading")) + "</div>";
+    try {
+      var res = await fetch(fileURL(rel, true));
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var buf = await res.arrayBuffer();
+      if (seq !== viewSeq) return;
+      if (buf.byteLength > TEXT_MAX_BYTES) {
+        return viewerNote(t("textTooLarge", [TEXT_MAX_LABEL]));
+      }
+      var lines = decodeText(buf).split("\n");
+      var clipped = lines.length > TEXT_MAX_LINES;
+      if (clipped) lines = lines.slice(0, TEXT_MAX_LINES);
+      var html = "";
+      if (clipped) {
+        html += '<p class="sheet-note">' + esc(t("rowsOmitted", [TEXT_MAX_LINES])) + "</p>";
+      }
+      html += '<pre class="viewer-code">' + esc(lines.join("\n")) + "</pre>";
+      $viewerDoc.innerHTML = html;
+    } catch (e) {
+      if (seq === viewSeq) viewerNote(t("previewFailed"));
+    }
+  }
 
   async function showMarkdown(rel, seq) {
     viewerMode = "doc";
@@ -732,12 +836,17 @@
   var currentWorkbook = null;
 
   // A spreadsheet is not a document. Rendering ten thousand cells would freeze
-  // a phone, so the window is bounded and the footer says so.
+  // a phone, so the window is bounded, the rows arrive in batches, and the note
+  // says what was left out.
   var SHEET_MAX_ROWS = 400;
-  var SHEET_MAX_COLS = 60;
-  var SHEET_MAX_CELLS = 12000;
+  var SHEET_MAX_COLS = 40;
+  var SHEET_MAX_CELLS = 6000;
+  var SHEET_CHUNK = 80;
 
-  async function showSheet(rel, seq) {
+  var sheetState = null;
+  var sheetScrollQueued = false;
+
+  async function showSheet(rel, seq, isCSV) {
     viewerMode = "doc";
     $viewerDoc.className = "viewer-doc spreadsheet";
     $viewerDoc.hidden = false;
@@ -747,19 +856,81 @@
       if (seq !== viewSeq) return;
       var res = await fetch(fileURL(rel, true));
       if (!res.ok) throw new Error("HTTP " + res.status);
-      var buf = await res.arrayBuffer();
-      if (seq !== viewSeq) return;
-      // cellStyles brings cell fills across; fonts and borders are not in the
-      // mini build, so the table chrome below supplies the rest.
-      currentWorkbook = window.XLSX.read(new Uint8Array(buf), {
-        type: "array",
-        cellStyles: true,
-      });
-      if (!currentWorkbook.SheetNames.length) throw new Error("empty workbook");
+      var wb;
+      if (isCSV) {
+        // A CSV is text, so it is decoded here — which also covers the GBK
+        // files Windows tools still produce.
+        var rows = parseDelimited(decodeText(await res.arrayBuffer()), SHEET_MAX_ROWS + 1);
+        if (seq !== viewSeq) return;
+        wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(rows), "CSV");
+      } else {
+        var buf = await res.arrayBuffer();
+        if (seq !== viewSeq) return;
+        // cellStyles brings cell fills across; fonts and borders are not in the
+        // mini build, so the table chrome below supplies the rest.
+        wb = window.XLSX.read(new Uint8Array(buf), { type: "array", cellStyles: true });
+      }
+      if (!wb.SheetNames.length) throw new Error("empty workbook");
+      currentWorkbook = wb;
       if (seq === viewSeq) renderSheetTab(0);
     } catch (e) {
       if (seq === viewSeq) viewerNote(t("previewFailed"));
     }
+  }
+
+  // Delimited text with quoted fields and doubled quotes. The delimiter is
+  // guessed because an export depends on the machine's locale.
+  function parseDelimited(text, maxRows) {
+    var delim = sniffDelimiter(text);
+    var rows = [];
+    var row = [];
+    var field = "";
+    var quoted = false;
+    for (var i = 0; i < text.length && rows.length < maxRows; i++) {
+      var c = text[i];
+      if (quoted) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else quoted = false;
+        } else {
+          field += c;
+        }
+        continue;
+      }
+      if (c === '"') { quoted = true; continue; }
+      if (c === delim) { row.push(field); field = ""; continue; }
+      if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = "";
+        continue;
+      }
+      field += c;
+    }
+    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function sniffDelimiter(text) {
+    var sample = text.slice(0, 8192);
+    var candidates = [",", ";", "\t"];
+    var best = ",";
+    var bestCount = -1;
+    for (var k = 0; k < candidates.length; k++) {
+      var d = candidates[k];
+      var n = 0;
+      var quoted = false;
+      for (var i = 0; i < sample.length; i++) {
+        var c = sample[i];
+        if (c === '"') quoted = !quoted;
+        else if (c === d && !quoted) n++;
+      }
+      if (n > bestCount) { bestCount = n; best = d; }
+    }
+    return best;
   }
 
   // Fills arrive as ARGB ("FF1F4E79") or RGB ("1F4E79"), and sometimes as a
@@ -858,19 +1029,75 @@
     for (var hc = 0; hc < colsShown; hc++) {
       html += "<th>" + esc(XLSX.utils.encode_col(firstCol + hc)) + "</th>";
     }
-    html += "</tr></thead><tbody>";
+    html += "</tr></thead><tbody></tbody></table></div>";
+    $viewerDoc.innerHTML = html;
 
-    var painted = 0;
-    for (var r = 0; r < rowsShown && painted < SHEET_MAX_CELLS; r++) {
-      var rn = firstRow + r;
-      var rowInfo = (ws["!rows"] || [])[rn];
+    // Rows are appended in batches as the sheet scrolls. A 400-row table with
+    // 40 columns is 16 000 cells; building all of them up front is what made
+    // scrolling stutter on a phone.
+    sheetState = {
+      ws: ws,
+      XLSX: XLSX,
+      merges: merges,
+      firstRow: firstRow,
+      firstCol: firstCol,
+      rowsShown: rowsShown,
+      colsShown: colsShown,
+      spanAt: spanAt,
+      covered: covered,
+      rendered: 0,
+      painted: 0,
+      tbody: $viewerDoc.querySelector("tbody"),
+      scroll: $viewerDoc.querySelector(".sheet-scroll"),
+    };
+    sheetState.scroll.addEventListener("scroll", onSheetScroll, { passive: true });
+
+    var buttons = $viewerDoc.querySelectorAll("button[data-sheet]");
+    for (var b = 0; b < buttons.length; b++) {
+      buttons[b].addEventListener("click", function (e) {
+        renderSheetTab(Number(e.currentTarget.getAttribute("data-sheet")));
+      });
+    }
+
+    appendSheetRows(SHEET_CHUNK);
+  }
+
+  function onSheetScroll() {
+    if (sheetScrollQueued) return;
+    sheetScrollQueued = true;
+    requestAnimationFrame(function () {
+      sheetScrollQueued = false;
+      var s = sheetState;
+      if (!s || s.rendered >= s.rowsShown || s.painted >= SHEET_MAX_CELLS) return;
+      var el = s.scroll;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 400) {
+        appendSheetRows(SHEET_CHUNK);
+      }
+    });
+  }
+
+  function appendSheetRows(count) {
+    var s = sheetState;
+    if (!s || s.rendered >= s.rowsShown || s.painted >= SHEET_MAX_CELLS) return;
+
+    var end = Math.min(s.rendered + count, s.rowsShown);
+    // Never cut a merged cell in half: extend the batch to where it ends.
+    for (var mi = 0; mi < s.merges.length; mi++) {
+      var m = s.merges[mi];
+      if (m.s.r < end && m.e.r >= end && m.e.r < s.rowsShown) end = m.e.r + 1;
+    }
+
+    var html = "";
+    for (var r = s.rendered; r < end && s.painted < SHEET_MAX_CELLS; r++) {
+      var rn = s.firstRow + r;
+      var rowInfo = (s.ws["!rows"] || [])[rn];
       var rowStyle = rowInfo && rowInfo.hpx ? ' style="height:' + rowInfo.hpx + 'px"' : "";
       html += "<tr" + rowStyle + '><th class="sheet-gutter">' + (rn + 1) + "</th>";
-      for (var c = 0; c < colsShown && painted < SHEET_MAX_CELLS; c++) {
-        var cn = firstCol + c;
-        if (covered[rn + ":" + cn]) continue;
-        var cell = ws[XLSX.utils.encode_cell({ r: rn, c: cn })];
-        var span = spanAt[rn + ":" + cn];
+      for (var c = 0; c < s.colsShown && s.painted < SHEET_MAX_CELLS; c++) {
+        var cn = s.firstCol + c;
+        if (s.covered[rn + ":" + cn]) continue;
+        var cell = s.ws[s.XLSX.utils.encode_cell({ r: rn, c: cn })];
+        var span = s.spanAt[rn + ":" + cn];
         var attrs = "";
         if (span) {
           if (span.cs > 1) attrs += ' colspan="' + span.cs + '"';
@@ -887,19 +1114,21 @@
           style += "text-align:right;";
         }
         if (style) attrs += ' style="' + style + '"';
-        html += "<td" + attrs + ">" + esc(cellText(cell)) + "</td>";
-        painted++;
+        var text = cellText(cell);
+        if (text) {
+          // Cells clip to one line; the full value stays reachable on hover.
+          attrs += ' title="' + esc(text.length > 300 ? text.slice(0, 300) : text) + '"';
+        }
+        html += "<td" + attrs + ">" + esc(text) + "</td>";
+        s.painted++;
       }
       html += "</tr>";
     }
-    html += "</tbody></table></div>";
-    $viewerDoc.innerHTML = html;
+    s.tbody.insertAdjacentHTML("beforeend", html);
+    s.rendered = end;
 
-    var buttons = $viewerDoc.querySelectorAll("button[data-sheet]");
-    for (var b = 0; b < buttons.length; b++) {
-      buttons[b].addEventListener("click", function (e) {
-        renderSheetTab(Number(e.currentTarget.getAttribute("data-sheet")));
-      });
+    if (s.rendered >= s.rowsShown || s.painted >= SHEET_MAX_CELLS) {
+      s.scroll.removeEventListener("scroll", onSheetScroll);
     }
   }
 
@@ -933,6 +1162,7 @@
         if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomAtCenter(1.25); }
         else if (e.key === "-") { e.preventDefault(); zoomAtCenter(0.8); }
         else if (e.key === "0") { e.preventDefault(); fitImage(); }
+        else if (e.key === "r" || e.key === "R") { e.preventDefault(); rotateImage(); }
       }
       return;
     }

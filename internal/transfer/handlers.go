@@ -697,7 +697,9 @@ func inlineContentType(name string) string {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".md", ".markdown":
 		return "text/markdown; charset=utf-8"
-	case ".txt", ".log", ".csv", ".json":
+	case ".csv":
+		return "text/csv; charset=utf-8"
+	case ".txt", ".log", ".json":
 		return "text/plain; charset=utf-8"
 	case ".svg":
 		return "image/svg+xml"
@@ -731,6 +733,11 @@ func inlineContentType(name string) string {
 		return "audio/ogg"
 	case ".flac":
 		return "audio/flac"
+	}
+	// Source code, configs and logs: text/plain keeps the browser from running
+	// a .html file that is only meant to be read here.
+	if isTextName(name) {
+		return "text/plain; charset=utf-8"
 	}
 	return ""
 }

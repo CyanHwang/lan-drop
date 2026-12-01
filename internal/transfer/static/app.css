@@ -12,6 +12,9 @@
   --muted: #7b8196;
   --accent: #3b6cf6;
   --accent-soft: rgba(59,108,246,.09);
+  /* Zebra striping as a plain alpha: color-mix() recomputed on every painted
+     row while a large sheet scrolls. */
+  --row-alt: rgba(16,22,40,.032);
   --ok: #0f9d63;
   --ok-soft: rgba(15,157,99,.12);
   --err: #d93a3a;
@@ -35,6 +38,7 @@
     --muted: #767c92;
     --accent: #5b8cff;
     --accent-soft: rgba(91,140,255,.13);
+    --row-alt: rgba(255,255,255,.035);
     --ok: #3ecf8e;
     --ok-soft: rgba(62,207,142,.14);
     --err: #ff5c5c;
@@ -942,16 +946,29 @@ button.action svg { width: 18px; height: 18px; }
   touch-action: manipulation;
 }
 .viewer-stage.panning { touch-action: none; }
-.viewer-stage > img {
-  max-width: none;
-  max-height: none;
-  user-select: none;
-  -webkit-user-drag: none;
+/* The wrapper carries pan and zoom; the image inside carries rotation. Two
+   layers because one transform cannot both scale about the top-left corner and
+   rotate about the picture's centre — the maths for a single matrix put the
+   picture off-screen at 90°. */
+.viewer-img-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
   transform-origin: 0 0;
   will-change: transform;
+  line-height: 0;
+}
+.viewer-img-wrap > img {
+  display: block;
+  max-width: none;
+  max-height: none;
+  transform-origin: 50% 50%;
+  transition: transform .16s ease;
+  user-select: none;
+  -webkit-user-drag: none;
   cursor: grab;
 }
-.viewer-stage > img.dragging { cursor: grabbing; }
+.viewer-img-wrap > img.dragging { cursor: grabbing; }
 .viewer-meta {
   flex-shrink: 0;
   display: flex;
@@ -1071,19 +1088,14 @@ button.action svg { width: 18px; height: 18px; }
 .viewer-close { width: 34px; height: 34px; border-radius: 50%; }
 .viewer-tools button { border-radius: 50%; }
 
-/* Flex gives predictable centring for document cards. Images are absolutely
-   positioned at the stage origin: fitImage computes translate/scale from 0,0,
-   and grid centring used to add a second, invisible offset — the reason a
-   zoomed image sat too far to the right. */
+/* Flex gives predictable centring for document cards. The image wrapper is
+   absolutely positioned at the stage origin: fitImage computes translate/scale
+   from 0,0, and grid centring used to add a second, invisible offset — the
+   reason a zoomed image sat too far to the right. */
 .viewer-stage {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.viewer-stage > img {
-  position: absolute;
-  left: 0;
-  top: 0;
 }
 
 .viewer-doc {
@@ -1179,6 +1191,8 @@ button.action svg { width: 18px; height: 18px; }
   min-height: 0;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
+  /* Keep a 6000-cell grid from making the whole viewer relayout on scroll. */
+  contain: layout;
 }
 
 .viewer-doc.spreadsheet table {
@@ -1194,14 +1208,17 @@ button.action svg { width: 18px; height: 18px; }
 .viewer-doc.spreadsheet td {
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  padding: 7px 10px;
+  padding: 6px 10px;
   text-align: left;
-  vertical-align: top;
-  /* Excel keeps a long value inside its cell; wrapping is closer to that than
-     a horizontal scrollbar per row. Newlines inside a cell are real too. */
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  vertical-align: middle;
+  /* Excel shows one line per cell and lets the column clip it; wrapping every
+     cell was both unlike the original and expensive to lay out while
+     scrolling. The full text stays in the title attribute. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.45;
+  height: 30px;
 }
 .viewer-doc.spreadsheet thead th {
   position: sticky;
@@ -1231,7 +1248,7 @@ button.action svg { width: 18px; height: 18px; }
   user-select: none;
 }
 .viewer-doc.spreadsheet thead .sheet-gutter { z-index: 3; }
-.viewer-doc.spreadsheet tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.viewer-doc.spreadsheet tbody tr:nth-child(even) { background: var(--row-alt); }
 .viewer-doc.spreadsheet tbody tr:hover { background: var(--accent-soft); }
 .viewer-doc.spreadsheet .sheet-note {
   margin: 0;
@@ -1278,3 +1295,36 @@ button.action svg { width: 18px; height: 18px; }
   outline: none;
 }
 .viewer-converting { color: var(--accent); }
+
+/* ---------- plain text ---------- */
+
+/* Code, configs and logs. One <pre> rather than one element per line: a
+   5000-line log then renders in a frame instead of a second, and the browser's
+   own text layout already handles the rest. */
+.viewer-doc.text {
+  width: min(100%, 1200px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.viewer-code {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 16px 18px 40px;
+  overflow: auto;
+  font: 13px/1.6 ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  tab-size: 4;
+  white-space: pre;
+  color: var(--text);
+  background: var(--surface);
+  -webkit-overflow-scrolling: touch;
+}
+.viewer-doc.text .sheet-note {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
