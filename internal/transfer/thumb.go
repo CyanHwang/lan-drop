@@ -63,10 +63,10 @@ const (
 	thumbTTL = 7 * 24 * time.Hour
 	// thumbDiskCap caps the whole cache. 4 KB each means ~64k images.
 	thumbDiskCap = 256 << 20
-	// thumbRenderVersion is part of the key so a change to the renderer (for
-	// example, no longer cropping full-screen previews square) cannot serve
-	// last week's renditions for seven days.
-	thumbRenderVersion = "v2"
+	// thumbRenderVersion is part of the key so a change to the renderer cannot
+	// serve last week's renditions for seven days. v3 assembles tiled HEIC
+	// pictures: v2 cached the top-left tile of every tiled photo, scaled up.
+	thumbRenderVersion = "v3"
 	// thumbTimeout bounds one ffmpeg run. A damaged file must not hold a
 	// worker forever.
 	thumbTimeout = 20 * time.Second
@@ -395,7 +395,7 @@ func writeThumb(w http.ResponseWriter, data []byte) {
 func (s *Server) renderThumb(abs string, st os.FileInfo, edge int) ([]byte, error) {
 	cover := edge == thumbSize
 	if isVideoName(abs) || !nativeImage(abs) {
-		return s.ffmpegThumb(abs, edge, cover)
+		return s.ffmpegThumb(abs, st, edge, cover)
 	}
 	img, err := decodeThumbSource(abs, st)
 	if err != nil {
@@ -518,20 +518,30 @@ func encodeThumb(img image.Image) ([]byte, error) {
 // ffmpegThumb is the escape hatch for everything the standard library cannot
 // read: video, HEIC, AVIF. ffmpeg is taken from PATH, never bundled, so the
 // single-file promise holds and the feature is simply absent without it.
-func (s *Server) ffmpegThumb(abs string, edge int, cover bool) ([]byte, error) {
+func (s *Server) ffmpegThumb(abs string, st os.FileInfo, edge int, cover bool) ([]byte, error) {
 	bin := s.ffmpegPath()
 	if bin == "" {
 		return nil, errNoThumb
 	}
-	filter := fmt.Sprintf("[0:v]scale=%d:%d:force_original_aspect_ratio=decrease",
-		edge, edge)
+	tail := fmt.Sprintf(",scale=%d:%d:force_original_aspect_ratio=decrease", edge, edge)
 	if cover {
-		filter = fmt.Sprintf("[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d",
+		tail = fmt.Sprintf(",scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d",
 			edge, edge, edge, edge)
 	}
-	filter += "[v]"
+	plain := "[0:v]" + strings.TrimPrefix(tail, ",") + "[v]"
+	filter := plain
+	var grid *tileGrid
+	// A tiled photo needs its grid assembled before it can be scaled; without
+	// this the first tile alone is scaled up and the preview is a fragment of
+	// the picture.
+	if !isVideoName(abs) {
+		if g := tileGridFor(abs, st); g != nil {
+			grid = g
+			filter = g.chain(tail)
+		}
+	}
 
-	run := func(seek string) ([]byte, error) {
+	run := func(seek, fc string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), thumbTimeout)
 		defer cancel()
 		args := []string{"-nostdin", "-loglevel", "error"}
@@ -541,7 +551,7 @@ func (s *Server) ffmpegThumb(abs string, edge int, cover bool) ([]byte, error) {
 			args = append(args, "-ss", seek)
 		}
 		args = append(args, "-i", abs, "-frames:v", "1",
-			"-filter_complex", filter, "-map", "[v]",
+			"-filter_complex", fc, "-map", "[v]",
 			"-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "pipe:1")
 		cmd := exec.CommandContext(ctx, bin, args...)
 		// A GUI host must not flash a console for each preview.
@@ -560,11 +570,17 @@ func (s *Server) ffmpegThumb(abs string, edge int, cover bool) ([]byte, error) {
 	// Two seconds in is past the fade-in most videos open with. A clip shorter
 	// than that has no frame there, so fall back to the first one.
 	if isVideoName(abs) {
-		if data, err := run("2"); err == nil {
+		if data, err := run("2", filter); err == nil {
 			return data, nil
 		}
 	}
-	return run("")
+	data, err := run("", filter)
+	if err != nil && grid != nil {
+		// A build without xstack, or a file whose tile list lies, still gets a
+		// preview of the first tile rather than no preview at all.
+		return run("", plain)
+	}
+	return data, err
 }
 
 func (s *Server) ffmpegPath() string {

@@ -69,7 +69,15 @@ func (s *Server) handlePreviewInfo(w http.ResponseWriter, r *http.Request) {
 		// HEIC and AVIF are single pictures in a container ffprobe also
 		// understands. It reports them as a one-frame video at 90000 fps, which
 		// is technically true and completely useless in a photo's footer.
-		meta = s.probeMeta(abs, false)
+		//
+		// A tiled photo is worse than useless: every tile is its own stream, so
+		// the first one describes 512x512 rather than the picture. The grid
+		// probe knows the real size.
+		if g := tileGridFor(abs, st); g != nil {
+			meta = previewMeta{Width: g.Width, Height: g.Height}
+		} else {
+			meta = s.probeMeta(abs, false)
+		}
 	default:
 		// Markdown, PDF, docx, xlsx: there is nothing here the viewer does not
 		// already show. Returning early also keeps a folder of documents from
