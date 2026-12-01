@@ -154,6 +154,47 @@ func TestThumbInvalidatesOnRewrite(t *testing.T) {
 	}
 }
 
+// Turning previews off and on again must not resurrect the icons that were on
+// screen. Purging only the files left the memory tier intact, so the same
+// pictures came back while a copied file — a new cache key — rendered fresh.
+func TestPurgeThumbCacheClearsMemory(t *testing.T) {
+	isolateThumbCache(t)
+	s, base, root, share := newTestServer(t)
+	writeTestJPEG(t, filepath.Join(root, "photo.jpg"), 200, 120)
+	s.SetThumbnails(true)
+
+	resp := do(t, "GET", base+"/api/thumb?share="+share+"&path=photo.jpg", nil, nil)
+	resp.Body.Close()
+
+	if n := memThumbCount(s); n != 1 {
+		t.Fatalf("memory tier holds %d previews, want 1", n)
+	}
+
+	freed, err := s.ClearThumbCache()
+	if err != nil || freed <= 0 {
+		t.Fatalf("purge freed %d bytes, err %v", freed, err)
+	}
+	if n := memThumbCount(s); n != 0 {
+		t.Fatalf("memory tier still holds %d previews after a purge", n)
+	}
+	if n := countThumbFiles(t); n != 0 {
+		t.Fatalf("%d preview files left on disk", n)
+	}
+
+	// The next request has to render again rather than fail on a missing file.
+	again := do(t, "GET", base+"/api/thumb?share="+share+"&path=photo.jpg", nil, nil)
+	again.Body.Close()
+	if again.StatusCode != http.StatusOK {
+		t.Fatalf("thumb after purge -> %d", again.StatusCode)
+	}
+}
+
+func memThumbCount(s *Server) int {
+	s.thumbs.mu.Lock()
+	defer s.thumbs.mu.Unlock()
+	return len(s.thumbs.items)
+}
+
 func TestPurgeThumbCache(t *testing.T) {
 	isolateThumbCache(t)
 	s, base, root, share := newTestServer(t)

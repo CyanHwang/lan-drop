@@ -117,6 +117,10 @@ func ThumbCacheStats() (files int, bytes int64) {
 	if err != nil {
 		return 0, 0
 	}
+	return dirStats(dir)
+}
+
+func dirStats(dir string) (files int, bytes int64) {
 	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -133,12 +137,16 @@ func ThumbCacheStats() (files int, bytes int64) {
 // PurgeThumbCache deletes every generated preview and reports how much was
 // freed. Safe to call at any time: the files are derived, never the only copy
 // of anything.
+//
+// It only covers the disk. A running server keeps the previews on screen in
+// memory as well, and that copy survives a file deletion — which is why the
+// server has ClearThumbCache.
 func PurgeThumbCache() (int64, error) {
 	dir, err := thumbCacheDir()
 	if err != nil {
 		return 0, err
 	}
-	_, bytes := ThumbCacheStats()
+	_, bytes := dirStats(dir)
 	if err := os.RemoveAll(dir); err != nil {
 		return 0, err
 	}
@@ -243,6 +251,43 @@ func (c *thumbCache) remember(key string, data []byte) {
 		c.ll.Remove(old)
 		delete(c.items, old.Value.(*thumbItem).key)
 	}
+}
+
+// purge drops both tiers and reports the bytes freed. Deleting only the files
+// left the in-memory LRU holding every preview that had been on screen, so
+// turning the switch off and on again showed exactly the same stale icons: the
+// files were gone, the copies in RAM were not. A copied file got a new key and
+// therefore a fresh render, which is what made the difference visible.
+func (c *thumbCache) purge() (int64, error) {
+	c.forget()
+
+	dir := c.dir
+	if dir == "" {
+		var err error
+		if dir, err = thumbCacheDir(); err != nil {
+			return 0, err
+		}
+	}
+	_, bytes := dirStats(dir)
+	if err := os.RemoveAll(dir); err != nil {
+		return 0, err
+	}
+	return bytes, nil
+}
+
+// forget drops the memory tier only. Cheap enough to run whenever previews are
+// switched off, so no caller can leave stale icons behind by forgetting to.
+func (c *thumbCache) forget() {
+	c.mu.Lock()
+	c.items = make(map[string]*list.Element)
+	c.ll.Init()
+	c.mu.Unlock()
+}
+
+// ClearThumbCache drops every generated preview this server can serve, memory
+// and disk. The disk-only helper is for a server that is not running.
+func (s *Server) ClearThumbCache() (int64, error) {
+	return s.thumbs.purge()
 }
 
 // sweep drops thumbnails nobody has looked at for a week, then trims the
@@ -619,4 +664,10 @@ func (s *Server) SetThumbnails(on bool) {
 	// PATH can change between launches; refreshing here also picks up an
 	// ffmpeg the user installed after starting the app.
 	s.ffmpeg.Store(FfmpegPath())
+	if !on {
+		// The files are the caller's decision — the desktop window deletes them
+		// with the switch — but the copies in memory are ours to drop, and they
+		// are what made a re-enabled switch show the old icons.
+		s.thumbs.forget()
+	}
 }

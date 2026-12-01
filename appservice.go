@@ -169,7 +169,10 @@ func (a *AppService) SetThumbnails(on bool) (ThumbInfo, error) {
 		srv.SetThumbnails(on)
 	}
 	if !on {
-		_, _ = transfer.PurgeThumbCache()
+		// Both tiers: a running server would otherwise keep serving the
+		// previews it already had in memory, and turning the switch back on
+		// would show the same icons as before.
+		a.purgeThumbs(srv)
 	}
 	return a.ThumbInfo(), nil
 }
@@ -178,10 +181,21 @@ func (a *AppService) SetThumbnails(on bool) (ThumbInfo, error) {
 // window offers it while the feature is off, which is when a leftover cache is
 // otherwise invisible.
 func (a *AppService) ClearThumbCache() (ThumbInfo, error) {
-	if _, err := transfer.PurgeThumbCache(); err != nil {
+	a.mu.Lock()
+	srv := a.srv
+	a.mu.Unlock()
+	if _, err := a.purgeThumbs(srv); err != nil {
 		return a.ThumbInfo(), err
 	}
 	return a.ThumbInfo(), nil
+}
+
+// purgeThumbs clears the memory tier as well whenever a server is holding one.
+func (a *AppService) purgeThumbs(srv *transfer.Server) (int64, error) {
+	if srv != nil {
+		return srv.ClearThumbCache()
+	}
+	return transfer.PurgeThumbCache()
 }
 
 // Language returns the active UI language tag ("en" or "zh-Hans").
