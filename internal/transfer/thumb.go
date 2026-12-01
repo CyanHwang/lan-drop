@@ -372,10 +372,10 @@ func isVideoName(name string) bool {
 // cache with the wrong bytes under the right name.
 func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	large := q.Get("size") == "large"
-	// The listing switch controls automatic 128 px thumbnails. A full-screen
-	// preview is an explicit click and still works when it is off.
-	if !s.thumbsOn.Load() && !large {
+	// One switch for both tiers. With previews off there is no listing icon and
+	// no full-screen rendition: the browser is a file transfer, and a preview
+	// request is not part of that.
+	if !s.previewsOn.Load() {
 		http.NotFound(w, r)
 		return
 	}
@@ -397,7 +397,7 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	edge := thumbSize
-	if large {
+	if q.Get("size") == "large" {
 		edge = viewerSize
 	}
 	key := thumbKey(abs, st.Size(), st.ModTime(), strconv.Itoa(edge))
@@ -656,11 +656,14 @@ func (s *Server) ffmpegPath() string {
 	return ""
 }
 
-// SetThumbnails turns preview generation on or off while the server runs. The
-// page is rendered per request, so the next listing simply stops carrying
-// image URLs.
+// SetThumbnails is the single preview switch: thumbnails and the in-page
+// viewer. Off means a plain file transfer — no icons, no preview requests,
+// nothing clickable to open. The page is rendered per request, so the next
+// listing simply stops carrying those URLs.
+//
+// The name is historical; the desktop window calls it "preview and view".
 func (s *Server) SetThumbnails(on bool) {
-	s.thumbsOn.Store(on)
+	s.previewsOn.Store(on)
 	// PATH can change between launches; refreshing here also picks up an
 	// ffmpeg the user installed after starting the app.
 	s.ffmpeg.Store(FfmpegPath())

@@ -26,6 +26,10 @@ func newTestServer(t *testing.T) (*Server, string, string, string) {
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
+	// The product default is off, but almost every test here is about what the
+	// page does with previews available. The tests that care about the off
+	// state switch it off themselves.
+	s.SetThumbnails(true)
 	t.Cleanup(func() { _ = s.Stop() })
 	return s, fmt.Sprintf("http://127.0.0.1:%d", info.Port), root, share.ID
 }

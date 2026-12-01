@@ -32,9 +32,9 @@ const en: Dict = {
   'options.showHidden': 'Show hidden files',
   'options.showDotfiles': 'Show dot-prefixed files',
   'options.appliesTo': 'Applies to both files and folders',
-  'options.thumbnails': 'Thumbnail previews',
+  'options.thumbnails': 'Preview and view',
   'options.thumbnailsHint':
-    'The browser listing shows a picture for images, and for video when ffmpeg is installed. Previews are cached for 7 days; turning this off deletes them.',
+    'Show thumbnails in the browser listing and let files open in the in-page viewer. Off means a plain file transfer: no thumbnails, no preview requests, nothing to click open. Previews are cached for 7 days; turning this off deletes them.',
   'options.thumbFfmpeg': 'ffmpeg found — video and HEIC previews available',
   'options.thumbNoFfmpeg': 'No ffmpeg on PATH — video and HEIC previews unavailable',
   'options.clearCache': 'Clear cache',
@@ -99,9 +99,9 @@ const zh: Dict = {
   'options.showHidden': '显示隐藏文件',
   'options.showDotfiles': '显示以 . 开头的文件',
   'options.appliesTo': '对文件和文件夹同时生效',
-  'options.thumbnails': '缩略图预览',
+  'options.thumbnails': '启用预览与查看',
   'options.thumbnailsHint':
-    '浏览器列表里直接显示图片预览；装有 ffmpeg 时视频也能预览。预览缓存保留 7 天，关闭开关会立即删除缓存。',
+    '在列表中显示缩略图，并允许在浏览器里打开文件查看。关闭后只做纯粹的文件传输：没有缩略图、不发预览请求、也没有可点开的查看入口。预览缓存保留 7 天，关闭开关会立即删除缓存。',
   'options.thumbFfmpeg': '已检测到 ffmpeg — 支持视频与 HEIC 预览',
   'options.thumbNoFfmpeg': 'PATH 中没有 ffmpeg — 视频与 HEIC 无法预览',
   'options.clearCache': '清除缓存',

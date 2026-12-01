@@ -184,7 +184,7 @@ On a `-tags server` build whose `lan-drop.ini` names no language, the browser fa
 
 Each row keeps a single "⋯" trigger: files offer view, download and delete, folders only delete. A read-only server omits delete. Clicking the name of a viewable file opens the preview too.
 
-Files with a preview open in a full-screen viewer:
+Files with a preview open in a full-screen viewer. This whole section requires the preview switch to be on; with it off, nothing here is offered and no preview endpoint answers.
 
 - **Images** — drag to pan, wheel to zoom around the cursor, percentage, rotate and download buttons in the toolbar; the footer shows the name, creation time, modification time, size and resolution (plus DPI when present). The rotate button turns the picture 90° clockwise each time and returns to the original on the fourth click (`R` does the same). Formats the browser renders natively are served as the original file, so EXIF orientation and animated GIFs survive; only HEIC/HEIF, AVIF and TIFF are converted (by ffmpeg) and only the 128 px listing icon is cropped square. A tiled HEIC — what an iPhone writes for a 12 MP photo — is reassembled from its 48 tiles and turned by the container's `irot` property before scaling, because ffmpeg reports that rotation but does not apply it, and mapping the first tile alone shows one corner of the picture. Double-click toggles between fit and 100%.
 - **Markdown** — rendered with a local `marked` and sanitised with `DOMPurify`, so HTML inside a document cannot run script in the page.
@@ -197,9 +197,9 @@ Files with a preview open in a full-screen viewer:
 
 All preview libraries are vendored under `internal/transfer/static/vendor/`, loaded only when needed, and work offline. Licences are listed in that directory.
 
-### Thumbnail previews
+### Preview and view
 
-Off by default. Turn them on in the desktop window's options area and the browser listing shows square previews for images and videos. The switch is persisted as `thumbnails` in `lan-drop.ini`, works whether the service is running or not, and clears the cache when turned off.
+One switch, in the desktop window's options area, controls everything that is not plain file transfer: listing thumbnails and the in-page viewer. Off (the default) the browser shows names, sizes and dates only — no icons, no `/api/thumb`, no `/api/preview/info`, no transcoding, and no row that opens anything. The switch is persisted as `thumbnails` in `lan-drop.ini`, works whether the service is running or not, and clears the cache when turned off.
 
 - JPEG / PNG / GIF / WebP / BMP / TIFF are decoded in-process; no extra component
 - With `ffmpeg` on PATH, video, HEIC/HEIF and AVIF previews are added, and the viewer can transcode a video the browser cannot play; without it those rows keep the generic icon and such videos offer only a download

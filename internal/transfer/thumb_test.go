@@ -58,20 +58,40 @@ func countThumbFiles(t *testing.T) int {
 	return len(entries)
 }
 
-func TestThumbnailsOffByDefault(t *testing.T) {
+// Off means a plain file transfer: no icon, nothing to open, and no preview
+// endpoint answering. Downloading and uploading are untouched.
+func TestPreviewsOffHidesEverything(t *testing.T) {
 	isolateThumbCache(t)
-	_, base, root, share := newTestServer(t)
+	s, base, root, share := newTestServer(t)
+	s.SetThumbnails(false)
 	writeTestJPEG(t, filepath.Join(root, "photo.jpg"), 200, 120)
 
 	_, body := getPage(t, base+"/s/"+share+"/", nil)
 	if strings.Contains(body, `src="/api/thumb?`) {
-		t.Fatal("listing shows automatic previews while the switch is off")
+		t.Fatal("listing shows previews while they are switched off")
+	}
+	if tag := rowTag(body, "photo.jpg"); !strings.Contains(tag, `data-view="0"`) {
+		t.Fatalf("row still offers to open in the viewer: %s", tag)
 	}
 
-	resp := do(t, "GET", base+"/api/thumb?share="+share+"&path=photo.jpg", nil, nil)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("thumb with previews off -> %d, want 404", resp.StatusCode)
+	for _, u := range []string{
+		"/api/thumb?share=" + share + "&path=photo.jpg",
+		"/api/thumb?share=" + share + "&path=photo.jpg&size=large",
+		"/api/preview/info?share=" + share + "&path=photo.jpg",
+		"/api/media/transcode?share=" + share + "&path=photo.jpg",
+	} {
+		resp := do(t, "GET", base+u, nil, nil)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s with previews off -> %d, want 404", u, resp.StatusCode)
+		}
+	}
+
+	// The file itself is still there: this is a transfer tool first.
+	dl := do(t, "GET", base+"/api/download?share="+share+"&path=photo.jpg", nil, nil)
+	dl.Body.Close()
+	if dl.StatusCode != http.StatusOK {
+		t.Fatalf("download with previews off -> %d", dl.StatusCode)
 	}
 }
 
@@ -274,16 +294,12 @@ func TestThumbKeyChangesWithMtime(t *testing.T) {
 // A full-screen preview is an explicit click, not an automatic thumbnail, so
 // it must still work while the listing switch is off. The two sizes use
 // different cache entries.
-func TestLargePreviewWorksWithThumbnailsOff(t *testing.T) {
+// With previews on, a full-screen rendition keeps the file's own size inside
+// the 1600 px box — it is not blown up and not cropped square.
+func TestLargePreviewKeepsSourceSize(t *testing.T) {
 	isolateThumbCache(t)
 	_, base, root, share := newTestServer(t)
 	writeTestJPEG(t, filepath.Join(root, "photo.jpg"), 600, 400)
-
-	small := do(t, "GET", base+"/api/thumb?share="+share+"&path=photo.jpg", nil, nil)
-	small.Body.Close()
-	if small.StatusCode != 404 {
-		t.Fatalf("automatic thumbnail off -> %d, want 404", small.StatusCode)
-	}
 
 	large := do(t, "GET", base+"/api/thumb?share="+share+"&path=photo.jpg&size=large", nil, nil)
 	defer large.Body.Close()

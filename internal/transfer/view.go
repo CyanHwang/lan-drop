@@ -654,7 +654,7 @@ func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
 				strconv.FormatInt(e.Size, 10) + "-" + strconv.FormatInt(e.ModTime, 10)
 			base := "/api/thumb?share=" + url.QueryEscape(sh.ID) +
 				"&path=" + url.QueryEscape(rel) + "&v=" + version
-			if s.thumbsOn.Load() && previewable(e.Name, s.ffmpegPath()) {
+			if s.previewsOn.Load() && previewable(e.Name, s.ffmpegPath()) {
 				ve.ThumbHref = base
 			}
 			// The viewer is an explicit user action, so its rendition exists
@@ -791,6 +791,11 @@ func viewerImageName(name string) bool {
 
 // viewable names the formats the in-page viewer can do something with.
 func (s *Server) viewable(name string) bool {
+	// The preview switch covers this too: off means a plain file transfer, so
+	// no row offers to open anything.
+	if !s.previewsOn.Load() {
+		return false
+	}
 	if nativeImage(name) || isVideoName(name) {
 		return true
 	}

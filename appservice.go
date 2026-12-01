@@ -150,11 +150,11 @@ func (a *AppService) ThumbInfo() ThumbInfo {
 	}
 }
 
-// SetThumbnails persists the switch and applies it immediately. Turning it off
-// also deletes the cache: the setting is the user saying they do not want this
-// server decoding images, and leaving gigabytes of previews behind would
-// contradict that. It works with the service stopped — the value is read again
-// on the next Start.
+// SetThumbnails is the preview switch: listing thumbnails and the in-page
+// viewer together. Off means a plain file transfer — no icons, no preview
+// requests, nothing to click open — and the cache is deleted with it, since
+// the setting is the user saying they do not want this server decoding images.
+// It works with the service stopped: the value is read again on the next Start.
 func (a *AppService) SetThumbnails(on bool) (ThumbInfo, error) {
 	cfg := config.Load()
 	cfg.Thumbnails = on

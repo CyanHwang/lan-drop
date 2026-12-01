@@ -45,6 +45,11 @@ var transcodeSlots = make(chan struct{}, transcodeWorkers)
 // between "the browser cannot play this, download it" and "the host has no
 // ffmpeg, so there is nothing to fall back to".
 func (s *Server) handleTranscode(w http.ResponseWriter, r *http.Request) {
+	// Transcoding exists to feed the in-page player, so it goes with previews.
+	if !s.previewsOn.Load() {
+		http.NotFound(w, r)
+		return
+	}
 	lang := s.langFor(r)
 	bin := s.ffmpegPath()
 	if bin == "" {

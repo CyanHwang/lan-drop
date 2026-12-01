@@ -42,6 +42,11 @@ func FfprobePath() string {
 // endpoint on purpose: probing every row of a listing would turn a directory
 // of videos into a minute of ffprobe launches.
 func (s *Server) handlePreviewInfo(w http.ResponseWriter, r *http.Request) {
+	// Metadata is part of the viewer, not of downloading the file.
+	if !s.previewsOn.Load() {
+		http.NotFound(w, r)
+		return
+	}
 	q := r.URL.Query()
 	rel := strings.Trim(q.Get("path"), "/")
 	if rel == "" {

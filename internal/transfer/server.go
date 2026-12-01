@@ -143,12 +143,13 @@ type Server struct {
 	showDotfiles atomic.Bool
 	filter       atomic.Value // filterSet
 
-	// Preview images. Off unless the user asked for them; ffmpeg is resolved
-	// once when they are turned on, because it only changes if the user
+	// Previews: listing icons and the in-page viewer. Off means the browser is
+	// a plain file transfer — no thumbnails, no preview requests, nothing to
+	// click open. ffmpeg is resolved once, since it only changes if the user
 	// installs it mid-session.
-	thumbsOn atomic.Bool
-	ffmpeg   atomic.Value // string
-	thumbs   *thumbCache
+	previewsOn atomic.Bool
+	ffmpeg     atomic.Value // string
+	thumbs     *thumbCache
 
 	ips ipCache
 
