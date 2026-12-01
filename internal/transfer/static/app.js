@@ -796,7 +796,7 @@
       for (var n = 1; n <= lines.length; n++) numbers.push(n);
       var html = "";
       if (clipped) {
-        html += '<p class="sheet-note">' + esc(t("rowsOmitted", [TEXT_MAX_LINES])) + "</p>";
+        html += '<p class="text-note">' + esc(t("rowsOmitted", [TEXT_MAX_LINES])) + "</p>";
       }
       html += '<div class="code-scroll">';
       html += '<pre class="code-ln" aria-hidden="true">' + numbers.join("\n") + "</pre>";
@@ -1117,22 +1117,22 @@
 
     var tabs = "";
     for (var i = 0; i < wb.SheetNames.length; i++) {
-      tabs += '<button type="button" class="sheet-tab' + (i === index ? " on" : "") +
+      tabs += '<button type="button" class="grid-tab' + (i === index ? " on" : "") +
         '" data-sheet="' + i + '">' + esc(wb.SheetNames[i]) + "</button>";
     }
 
-    var head = '<div class="sheet-head"><div class="sheet-corner"></div>';
+    var head = '<div class="grid-head"><div class="grid-corner"></div>';
     for (var hc = 0; hc < colCount; hc++) {
-      head += '<div class="sheet-colhead" data-col="' + hc + '" style="width:' + colWidths[hc] + 'px">' +
+      head += '<div class="grid-colhead" data-col="' + hc + '">' +
         esc(XLSX.utils.encode_col(firstCol + hc)) +
-        '<i class="col-grip" data-col="' + hc + '"></i></div>';
+        '<i class="grid-col-grip" data-col="' + hc + '"></i></div>';
     }
     head += "</div>";
 
-    var html = '<div class="sheet-tabs">' + tabs + "</div>";
-    html += '<div class="sheet-scroll"><div class="sheet-grid" style="width:' +
+    var html = '<div class="grid-tabs">' + tabs + "</div>";
+    html += '<div class="grid-scroll"><div class="grid-canvas" style="width:' +
       (SHEET_GUTTER_W + colOffsets[colCount]) + 'px">' + head +
-      '<div class="sheet-body" style="height:' + rowOffsets[rowCount] + 'px"></div></div></div>';
+      '<div class="grid-body" style="height:' + rowOffsets[rowCount] + 'px"></div></div></div>';
     $viewerDoc.innerHTML = html;
 
     sheetState = {
@@ -1150,13 +1150,14 @@
       spanAt: spanAt,
       covered: covered,
       merges: merges,
-      scroll: $viewerDoc.querySelector(".sheet-scroll"),
-      body: $viewerDoc.querySelector(".sheet-body"),
-      grid: $viewerDoc.querySelector(".sheet-grid"),
+      scroll: $viewerDoc.querySelector(".grid-scroll"),
+      body: $viewerDoc.querySelector(".grid-body"),
+      grid: $viewerDoc.querySelector(".grid-canvas"),
       first: -1,
       last: -1,
     };
     sheetState.scroll.addEventListener("scroll", onSheetScroll, { passive: true });
+    applyColTemplate(sheetState);
     bindSheetInteractions();
 
     var buttons = $viewerDoc.querySelectorAll("button[data-sheet]");
@@ -1207,17 +1208,18 @@
     if (first === s.first && last === s.last) return;
 
     var html = "";
-    // A merged cell that started above the window still has to be drawn, or
-    // its content disappears as soon as you scroll past its first row.
+    for (var r = first; r < last; r++) {
+      html += rowHTML(s, r);
+    }
+    // Merged ranges come last so they paint over the rows they cover — and a
+    // merge that starts above the window is still drawn, or its text would
+    // vanish as soon as you scrolled past its first row.
     for (var mi = 0; mi < s.merges.length; mi++) {
       var m = s.merges[mi];
       var mStart = m.s.r - s.firstRow;
       var mEnd = m.e.r - s.firstRow;
-      if (mStart < 0 || mStart >= first || mEnd < first) continue;
+      if (mStart < 0 || mEnd < first || mStart >= last) continue;
       html += mergeBlockHTML(s, m, mStart);
-    }
-    for (var r = first; r < last; r++) {
-      html += rowHTML(s, r);
     }
     s.body.innerHTML = html;
     s.first = first;
@@ -1226,16 +1228,18 @@
 
   function rowHTML(s, r) {
     var rn = s.firstRow + r;
-    var cls = "sheet-row";
+    var cls = "grid-row";
     if (rn % 2 === 1) cls += " alt";
-    if (s.csv && rn === 0) cls += " sheet-headrow";
+    if (s.csv && rn === 0) cls += " grid-headrow";
     var html = '<div class="' + cls + '" style="top:' + s.rowOffsets[r] +
       "px;height:" + s.rowHeights[r] + 'px">' +
-      '<div class="sheet-gutter" data-row="' + r + '">' + (rn + 1) +
-      '<i class="row-grip" data-row="' + r + '"></i></div>';
+      '<div class="grid-gutter" data-row="' + r + '">' + (rn + 1) +
+      '<i class="grid-row-grip" data-row="' + r + '"></i></div>';
     for (var c = 0; c < s.colCount; c++) {
       var cn = s.firstCol + c;
-      if (s.covered[rn + ":" + cn]) continue;
+      // Merged cells are painted as one block over the grid, so neither the
+      // anchor nor the cells it covers are emitted as ordinary cells.
+      if (s.covered[rn + ":" + cn] || s.spanAt[rn + ":" + cn]) continue;
       html += cellHTML(s, r, rn, c, cn);
     }
     html += "</div>";
@@ -1244,17 +1248,8 @@
 
   function cellHTML(s, r, rn, c, cn) {
     var cell = s.ws[s.XLSX.utils.encode_cell({ r: rn, c: cn })];
-    var span = s.spanAt[rn + ":" + cn];
-    var style = "width:" + s.colWidths[c] + "px;";
-    var extra = "";
-    if (span) {
-      if (span.cs > 1) style += "width:" + (s.colOffsets[c + span.cs] - s.colOffsets[c]) + "px;";
-      if (span.rs > 1) {
-        var bottomRow = Math.min(r + span.rs, s.rowCount);
-        style += "height:" + (s.rowOffsets[bottomRow] - s.rowOffsets[r]) + "px;";
-        extra = " span";
-      }
-    }
+    // Column 1 is the row gutter, so the sheet's first column lands on 2.
+    var style = "grid-column:" + (c + 2) + ";";
     var fill = fillColor(cell);
     if (fill) style += "background:" + fill + ";";
     var align = cell && cell.s && cell.s.alignment && cell.s.alignment.horizontal;
@@ -1266,26 +1261,38 @@
     }
     var text = cellText(cell);
     var title = text ? ' title="' + esc(text.length > 300 ? text.slice(0, 300) : text) + '"' : "";
-    return '<div class="sheet-cell' + extra + '" style="' + style + '"' + title + ">" +
+    return '<div class="grid-cell" style="' + style + '"' + title + ">" +
       '<span class="txt">' + esc(text) + "</span></div>";
   }
 
+  // A merged range is drawn once, over the rows, as an absolutely positioned
+  // block sized from the same offsets the grid template uses.
   function mergeBlockHTML(s, m, mStart) {
     var c = m.s.c - s.firstCol;
     if (c < 0 || c >= s.colCount) return "";
     var span = s.spanAt[m.s.r + ":" + m.s.c];
     if (!span) return "";
     var cell = s.ws[s.XLSX.utils.encode_cell({ r: m.s.r, c: m.s.c })];
-    var w = s.colOffsets[Math.min(c + span.cs, s.colCount)] - s.colOffsets[c];
+    var cEnd = Math.min(c + span.cs, s.colCount);
     var bottomRow = Math.min(mStart + span.rs, s.rowCount);
-    var h = s.rowOffsets[bottomRow] - s.rowOffsets[mStart];
-    var style = "position:absolute;left:" + s.colOffsets[c] + "px;top:" + s.rowOffsets[mStart] +
-      "px;width:" + w + "px;height:" + h + "px;z-index:1;";
+    var style = "left:" + (SHEET_GUTTER_W + s.colOffsets[c]) + "px;top:" +
+      s.rowOffsets[mStart] + "px;width:" + (s.colOffsets[cEnd] - s.colOffsets[c]) +
+      "px;height:" + (s.rowOffsets[bottomRow] - s.rowOffsets[mStart]) + "px;";
     var fill = fillColor(cell);
     style += "background:" + (fill || "var(--surface)") + ";";
     var text = cellText(cell);
-    return '<div class="sheet-cell span" style="' + style + '">' +
+    var title = text ? ' title="' + esc(text.length > 300 ? text.slice(0, 300) : text) + '"' : "";
+    return '<div class="grid-cell span" style="' + style + '"' + title + ">" +
       '<span class="txt">' + esc(text) + "</span></div>";
+  }
+
+  // The single source of column widths: the header and every row inherit this
+  // template, so they cannot disagree.
+  function applyColTemplate(s) {
+    var parts = [SHEET_GUTTER_W + "px"];
+    for (var i = 0; i < s.colCount; i++) parts.push(s.colWidths[i] + "px");
+    s.grid.style.setProperty("--cols", parts.join(" "));
+    s.grid.style.width = (SHEET_GUTTER_W + s.colOffsets[s.colCount]) + "px";
   }
 
   // Column and row grips. Widths and heights are a viewing aid: they are held
@@ -1294,13 +1301,13 @@
     var s = sheetState;
     if (!s) return;
     s.scroll.addEventListener("pointerdown", function (e) {
-      var grip = e.target.closest ? e.target.closest(".col-grip") : null;
+      var grip = e.target.closest ? e.target.closest(".grid-col-grip") : null;
       if (grip) {
         e.preventDefault();
         startColDrag(Number(grip.getAttribute("data-col")), e.clientX);
         return;
       }
-      var rg = e.target.closest ? e.target.closest(".row-grip") : null;
+      var rg = e.target.closest ? e.target.closest(".grid-row-grip") : null;
       if (rg) {
         e.preventDefault();
         startRowDrag(Number(rg.getAttribute("data-row")), e.clientY);
@@ -1316,9 +1323,7 @@
       var w = Math.max(SHEET_MIN_COL_W, startW + (ev.clientX - startX));
       s.colWidths[col] = w;
       for (var i = col; i < s.colCount; i++) s.colOffsets[i + 1] = s.colOffsets[i] + s.colWidths[i];
-      var head = $viewerDoc.querySelector('.sheet-colhead[data-col="' + col + '"]');
-      if (head) head.style.width = w + "px";
-      s.grid.style.width = (SHEET_GUTTER_W + s.colOffsets[s.colCount]) + "px";
+      applyColTemplate(s);
       s.first = -1;
       renderVisible();
     }

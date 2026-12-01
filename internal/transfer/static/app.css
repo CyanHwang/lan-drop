@@ -1050,7 +1050,7 @@ button.action svg { width: 18px; height: 18px; }
   white-space: nowrap;
 }
 .viewer-doc th { background: var(--surface-2); font-weight: 500; }
-.viewer-doc .sheet-note {
+.viewer-doc .text-note {
   color: var(--muted);
   font-size: 12px;
   margin: 0 0 14px;
@@ -1154,7 +1154,7 @@ button.action svg { width: 18px; height: 18px; }
   overflow: hidden;
 }
 
-.sheet-tabs {
+.grid-tabs {
   flex-shrink: 0;
   display: flex;
   gap: 4px;
@@ -1163,7 +1163,7 @@ button.action svg { width: 18px; height: 18px; }
   background: var(--surface);
   overflow-x: auto;
 }
-.sheet-tab {
+.grid-tab {
   border: 0;
   background: none;
   color: var(--muted);
@@ -1174,10 +1174,10 @@ button.action svg { width: 18px; height: 18px; }
   cursor: pointer;
   white-space: nowrap;
 }
-.sheet-tab:hover { background: var(--surface-2); color: var(--text-2); }
-.sheet-tab.on { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.grid-tab:hover { background: var(--surface-2); color: var(--text-2); }
+.grid-tab.on { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
 
-.sheet-scroll {
+.grid-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -1185,13 +1185,17 @@ button.action svg { width: 18px; height: 18px; }
   -webkit-overflow-scrolling: touch;
 }
 
-.sheet-grid { position: relative; min-width: 100%; }
+.grid-canvas { position: relative; min-width: 100%; }
 
-.sheet-head {
+/* The header and every row share one column template, so a column cannot drift
+   from the header above it: there is only one place the widths are defined.
+   Dragging a boundary rewrites the template and everything follows. */
+.grid-head {
   position: sticky;
   top: 0;
-  z-index: 3;
-  display: flex;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: var(--cols);
   height: 34px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
@@ -1199,19 +1203,17 @@ button.action svg { width: 18px; height: 18px; }
 
 /* The corner stays put in both directions, so it must outrank the header and
    the gutter it overlaps. */
-.sheet-corner {
+.grid-corner {
   position: sticky;
   left: 0;
-  z-index: 4;
-  flex: 0 0 auto;
-  width: 52px;
+  z-index: 5;
   background: var(--surface-2);
   border-right: 1px solid var(--line);
 }
 
-.sheet-colhead {
+.grid-colhead {
   position: relative;
-  flex: 0 0 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1220,7 +1222,7 @@ button.action svg { width: 18px; height: 18px; }
   border-right: 1px solid var(--line);
   user-select: none;
 }
-.col-grip {
+.grid-col-grip {
   position: absolute;
   top: 0;
   right: -3px;
@@ -1229,32 +1231,32 @@ button.action svg { width: 18px; height: 18px; }
   z-index: 5;
   cursor: col-resize;
 }
-.col-grip:hover,
-.col-grip:active { background: var(--accent-soft); }
+.grid-col-grip:hover,
+.grid-col-grip:active { background: var(--accent-soft); }
 
-.sheet-body { position: relative; }
+.grid-body { position: relative; }
 
-.sheet-row {
+.grid-row {
   position: absolute;
   left: 0;
   right: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--cols);
   border-bottom: 1px solid var(--line);
 }
 /* Stripe by the sheet's row number, not by DOM order: the DOM only holds the
    visible window, so nth-child would make the stripes jump while scrolling. */
-.sheet-row.alt { background: var(--row-alt); }
+.grid-row.alt { background: var(--row-alt); }
 
-.sheet-gutter {
+.grid-gutter {
   position: sticky;
   left: 0;
-  z-index: 2;
-  flex: 0 0 auto;
-  width: 52px;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   padding-right: 8px;
+  overflow: hidden;
   background: var(--surface-2);
   border-right: 1px solid var(--line);
   color: var(--muted);
@@ -1262,7 +1264,7 @@ button.action svg { width: 18px; height: 18px; }
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
-.row-grip {
+.grid-row-grip {
   position: absolute;
   left: 0;
   right: 0;
@@ -1271,11 +1273,11 @@ button.action svg { width: 18px; height: 18px; }
   z-index: 3;
   cursor: row-resize;
 }
-.row-grip:hover,
-.row-grip:active { background: var(--accent-soft); }
+.grid-row-grip:hover,
+.grid-row-grip:active { background: var(--accent-soft); }
 
-.sheet-cell {
-  flex: 0 0 auto;
+.grid-cell {
+  min-width: 0;
   display: flex;
   align-items: center;
   padding: 0 10px;
@@ -1285,19 +1287,20 @@ button.action svg { width: 18px; height: 18px; }
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.sheet-cell > .txt {
+.grid-cell > .txt {
   width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* A merged cell outgrows its row on purpose: it paints over the rows it
-   covers, so it needs its own opaque background and a stacking level. */
-.sheet-cell.span {
-  align-self: flex-start;
-  z-index: 1;
+/* A merged cell is painted over the rows it covers, after the rows themselves,
+   so it needs its own opaque background. */
+.grid-cell.span {
+  position: absolute;
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
 }
-.sheet-headrow .sheet-cell {
+.grid-headrow .grid-cell {
   font-weight: 600;
   background: var(--surface-2);
 }
@@ -1423,7 +1426,7 @@ button.action svg { width: 18px; height: 18px; }
 .viewer-doc.json .json-formatter-row {
   font-size: 13px;
 }
-.viewer-doc.text .sheet-note {
+.viewer-doc.text .text-note {
   flex-shrink: 0;
   margin: 0;
   padding: 8px 18px;
