@@ -146,6 +146,29 @@ func TestInlineVideoContentType(t *testing.T) {
 	}
 }
 
+// Preview URLs carry the renderer version. These responses are immutable for a
+// year, so a URL that only changed with the file's size and mtime kept the
+// browser serving its own copy of a preview a newer build had already fixed.
+func TestPreviewURLsCarryRendererVersion(t *testing.T) {
+	s, base, root, _ := newTestServer(t)
+	for _, n := range []string{"photo.jpg", "scan.tiff"} {
+		if err := os.WriteFile(filepath.Join(root, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.SetThumbnails(true)
+
+	_, body := getPage(t, base+"/s/test/", nil)
+	// The listing icon (a native JPEG here) and the viewer rendition of a
+	// format the browser cannot read both have to name the renderer.
+	if !strings.Contains(body, "path=photo.jpg&amp;v="+thumbRenderVersion+"-") {
+		t.Fatal("thumbnail URL does not identify the renderer")
+	}
+	if tag := rowTag(body, "scan.tiff"); !strings.Contains(tag, "v="+thumbRenderVersion+"-") {
+		t.Fatalf("viewer URL does not identify the renderer: %s", tag)
+	}
+}
+
 // Preview requests ask for the bytes inline, not as an attachment, with a
 // MIME type the browser can actually use.
 func TestInlineDownload(t *testing.T) {

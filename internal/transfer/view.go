@@ -48,6 +48,10 @@ var pageTmpl = template.Must(template.New("page").ParseFS(tmplFS, "templates/*.h
 // reloads itself when the two differ. Without it a rebuilt binary keeps
 // feeding the old script to a tab that was already open, which makes every
 // server-side fix look like it did nothing at all.
+//
+// The preview renderer's version is part of it because a build that fixes
+// previews changes no template: without this, an open tab would keep asking
+// for the old preview URLs and show the old pictures even after the fix.
 var pageBuild = func() string {
 	h := sha256.New()
 	for _, root := range []fs.FS{tmplFS, staticFS} {
@@ -64,7 +68,7 @@ var pageBuild = func() string {
 			return nil
 		})
 	}
-	return hex.EncodeToString(h.Sum(nil)[:6])
+	return hex.EncodeToString(h.Sum(nil)[:6]) + thumbRenderVersion
 }()
 
 // pageEntryLimit caps how many rows one page renders. A folder with tens of
@@ -634,7 +638,13 @@ func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
 			ve.Icon = iconFor(e.Name)
 			ve.DownloadHref = "/api/download?share=" + url.QueryEscape(sh.ID) +
 				"&path=" + url.QueryEscape(rel)
-			version := strconv.FormatInt(e.Size, 10) + "-" + strconv.FormatInt(e.ModTime, 10)
+			// The renderer version belongs in the URL, not only in the server's
+			// cache key. These responses are immutable for a year, so a URL
+			// that only changes with size and mtime keeps the browser showing
+			// the previous rendition — a new build fixed the preview, and the
+			// listing still handed back the old bytes from its own cache.
+			version := thumbRenderVersion + "-" +
+				strconv.FormatInt(e.Size, 10) + "-" + strconv.FormatInt(e.ModTime, 10)
 			base := "/api/thumb?share=" + url.QueryEscape(sh.ID) +
 				"&path=" + url.QueryEscape(rel) + "&v=" + version
 			if s.thumbsOn.Load() && previewable(e.Name, s.ffmpegPath()) {
