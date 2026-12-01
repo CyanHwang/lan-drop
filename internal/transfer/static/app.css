@@ -1104,15 +1104,6 @@ button.action svg { width: 18px; height: 18px; }
   box-shadow: var(--shadow-pop);
   animation: fade-in .2s ease both;
 }
-/* Spreadsheets are data, not pages: use every pixel the viewport has. */
-.viewer-doc.spreadsheet {
-  width: 100%;
-  max-width: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 0;
-}
 /* A Word-like page: generous margins, normal paragraph rhythm. */
 .viewer-doc.word {
   width: min(100%, 860px);
@@ -1149,8 +1140,8 @@ button.action svg { width: 18px; height: 18px; }
 }
 .viewer-doc.word section.docx-preview > article { padding: 0 !important; }
 
-/* A spreadsheet is a grid, not a page: tabs on top, the sheet below scrolling
-   under a frozen header and a frozen row gutter. */
+/* A spreadsheet is a grid, not a page: tabs on top, a virtualised body below,
+   a frozen header row and a frozen gutter. Only the rows on screen exist. */
 .viewer-doc.spreadsheet {
   width: 100%;
   max-width: none;
@@ -1190,73 +1181,125 @@ button.action svg { width: 18px; height: 18px; }
   flex: 1;
   min-height: 0;
   overflow: auto;
+  background: var(--surface);
   -webkit-overflow-scrolling: touch;
-  /* Keep a 6000-cell grid from making the whole viewer relayout on scroll. */
-  contain: layout;
 }
 
-.viewer-doc.spreadsheet table {
-  display: table;
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.viewer-doc.spreadsheet th,
-.viewer-doc.spreadsheet td {
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  padding: 6px 10px;
-  text-align: left;
-  vertical-align: middle;
-  /* Excel shows one line per cell and lets the column clip it; wrapping every
-     cell was both unlike the original and expensive to lay out while
-     scrolling. The full text stays in the title attribute. */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.45;
-  height: 30px;
-}
-.viewer-doc.spreadsheet thead th {
+.sheet-grid { position: relative; min-width: 100%; }
+
+.sheet-head {
   position: sticky;
   top: 0;
-  z-index: 2;
-  padding: 5px 8px;
+  z-index: 3;
+  display: flex;
+  height: 34px;
   background: var(--surface-2);
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 500;
-  text-align: center;
-  user-select: none;
+  border-bottom: 1px solid var(--line);
 }
-/* Row numbers stay put while the columns scroll: without that, the further
-   right you scroll the less a row means. */
-.viewer-doc.spreadsheet .sheet-gutter {
+
+/* The corner stays put in both directions, so it must outrank the header and
+   the gutter it overlaps. */
+.sheet-corner {
   position: sticky;
   left: 0;
-  z-index: 1;
-  width: 44px;
-  padding: 7px 8px 7px 4px;
+  z-index: 4;
+  flex: 0 0 auto;
+  width: 52px;
   background: var(--surface-2);
-  color: var(--muted);
+  border-right: 1px solid var(--line);
+}
+
+.sheet-colhead {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 11.5px;
-  font-weight: 400;
-  text-align: right;
+  color: var(--muted);
+  border-right: 1px solid var(--line);
   user-select: none;
 }
-.viewer-doc.spreadsheet thead .sheet-gutter { z-index: 3; }
-.viewer-doc.spreadsheet tbody tr:nth-child(even) { background: var(--row-alt); }
-.viewer-doc.spreadsheet tbody tr:hover { background: var(--accent-soft); }
-.viewer-doc.spreadsheet .sheet-note {
-  margin: 0;
-  padding: 10px 16px;
+.col-grip {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 7px;
+  z-index: 5;
+  cursor: col-resize;
+}
+.col-grip:hover,
+.col-grip:active { background: var(--accent-soft); }
+
+.sheet-body { position: relative; }
+
+.sheet-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+}
+/* Stripe by the sheet's row number, not by DOM order: the DOM only holds the
+   visible window, so nth-child would make the stripes jump while scrolling. */
+.sheet-row.alt { background: var(--row-alt); }
+
+.sheet-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  width: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.row-grip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 7px;
+  z-index: 3;
+  cursor: row-resize;
+}
+.row-grip:hover,
+.row-grip:active { background: var(--accent-soft); }
+
+.sheet-cell {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-right: 1px solid var(--line);
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.sheet-cell > .txt {
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A merged cell outgrows its row on purpose: it paints over the rows it
+   covers, so it needs its own opaque background and a stacking level. */
+.sheet-cell.span {
+  align-self: flex-start;
+  z-index: 1;
+}
+.sheet-headrow .sheet-cell {
+  font-weight: 600;
+  background: var(--surface-2);
 }
 
 /* The JSON tree switch lives in the viewer bar and only appears for .json
