@@ -63,6 +63,7 @@
   var idleTimer = 0;
   var ambientTimer = 0;
   var hudTimer = 0;
+  var noVideoTimer = 0;
   var lastVol = 1;
   var baseRate = 1;
   var boosting = false;
@@ -396,16 +397,40 @@
     $poster.classList.remove("show");
     tickAmbient();
   });
+  function checkVideoTrack() {
+    clearTimeout(noVideoTimer);
+    if (!active) return;
+    if ($video.videoWidth > 0 && $video.videoHeight > 0) return;
+    // Some browsers open a 10-bit HEVC HDR container and decode audio silently
+    // with zero video frames (never firing "error"). Detect that and hand off
+    // to the fallback pipeline.
+    if ($video.readyState >= 1) {
+      noVideoTimer = setTimeout(function () {
+        if (active && $video.readyState >= 1 && $video.videoWidth === 0 && $video.videoHeight === 0) {
+          setBuffering(false);
+          if (onErrorCb) onErrorCb("no-video");
+        }
+      }, 450);
+    }
+  }
+
+  $video.addEventListener("loadedmetadata", function () {
+    syncTime();
+    syncBuffered();
+    checkVideoTrack();
+  });
   $video.addEventListener("loadeddata", function () {
     setBuffering(false);
     $poster.classList.remove("show");
     syncTime();
     syncBuffered();
+    checkVideoTrack();
   });
   $video.addEventListener("error", function () {
     if (!active) return;
+    clearTimeout(noVideoTimer);
     setBuffering(false);
-    if (onErrorCb) onErrorCb();
+    if (onErrorCb) onErrorCb("media-error");
   });
 
   document.addEventListener("fullscreenchange", syncFullscreenIcon);
@@ -752,16 +777,27 @@
 
   /* ---------------- public lifecycle ---------------- */
 
+  var $transcodeLabel = $transcode ? $transcode.querySelector("span") : null;
+
+  function setTranscoding(on, label) {
+    if (!$transcode) return;
+    $transcode.hidden = !on;
+    if ($transcodeLabel && label) {
+      $transcodeLabel.textContent = label;
+    }
+  }
+
   function load(src, opts) {
     opts = opts || {};
     active = true;
+    clearTimeout(noVideoTimer);
     onErrorCb = opts.onError || null;
     onChromeCb = opts.onChrome || null;
     metaDuration = opts.duration || metaDuration || 0;
 
     $root.hidden = false;
     $video.hidden = false;
-    $transcode.hidden = !opts.transcoding;
+    setTranscoding(!!opts.transcoding, opts.badge || t("transcoding"));
     setBuffering(true);
 
     if (opts.poster) {
@@ -799,10 +835,6 @@
     }
   }
 
-  function setTranscoding(on) {
-    $transcode.hidden = !on;
-  }
-
   function reset() {
     active = false;
     onErrorCb = null;
@@ -816,6 +848,7 @@
     clearTimeout(idleTimer);
     clearTimeout(hudTimer);
     clearTimeout(clickTimer);
+    clearTimeout(noVideoTimer);
     if (ptr) {
       clearTimeout(ptr.holdTimer);
       ptr = null;

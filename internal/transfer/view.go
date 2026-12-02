@@ -310,6 +310,8 @@ var runtimeMsgs = map[string]i18n.Msg{
 	"fitFill":         i18n.WebFitFill,
 	"fitContain":      i18n.WebFitContain,
 	"transcoding":     i18n.WebTranscoding,
+	"remuxing":        i18n.WebRemuxing,
+	"hdrToneMapping":  i18n.WebHDRToneMapping,
 	"speedBoost":      i18n.WebSpeedBoost,
 	"openExternal":    i18n.WebOpenExternal,
 	"choosePlayer":    i18n.WebChoosePlayer,

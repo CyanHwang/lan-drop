@@ -216,6 +216,8 @@ const (
 	WebFitFill         Msg = "web.fitFill"
 	WebFitContain      Msg = "web.fitContain"
 	WebTranscoding     Msg = "web.transcoding"
+	WebRemuxing        Msg = "web.remuxing"
+	WebHDRToneMapping  Msg = "web.hdrToneMapping"
 	WebSpeedBoost      Msg = "web.speedBoost"
 	WebOpenExternal    Msg = "web.openExternal"
 	WebChoosePlayer    Msg = "web.choosePlayer"
@@ -403,6 +405,8 @@ var catalogue = map[Lang]map[Msg]string{
 		WebFitFill:         "Fill frame",
 		WebFitContain:      "Fit frame",
 		WebTranscoding:     "Live transcoding",
+		WebRemuxing:        "Remuxing · Original video",
+		WebHDRToneMapping:  "HDR → SDR",
 		WebSpeedBoost:      "2× Speed",
 		WebOpenExternal:    "Open in local player",
 		WebChoosePlayer:    "Open with local player",
@@ -588,6 +592,8 @@ var catalogue = map[Lang]map[Msg]string{
 		WebFitFill:         "铺满画面",
 		WebFitContain:      "适应画面",
 		WebTranscoding:     "实时转码中",
+		WebRemuxing:        "原画封装播放中",
+		WebHDRToneMapping:  "HDR → SDR 转码中",
 		WebSpeedBoost:      "2× 倍速播放中",
 		WebOpenExternal:    "本地播放器打开",
 		WebChoosePlayer:    "选择本地播放器",

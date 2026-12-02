@@ -53,6 +53,8 @@
   var viewerMode = "";
   var viewerRel = "";
   var viewSeq = 0;
+  var videoStage = "";
+  var currentVideoMeta = null;
   var closeTimer = 0;
   var zoom = { scale: 1, x: 0, y: 0 };
   var fitScale = 1;
@@ -113,6 +115,8 @@
 
   function resetViewer() {
     viewerMode = "";
+    videoStage = "";
+    currentVideoMeta = null;
     currentCopyText = "";
     $viewer.classList.remove("media-mode", "chrome-hidden");
     $viewerStage.classList.remove("panning", "doc-full");
@@ -264,8 +268,16 @@
       if (!res.ok) return;
       var m = await res.json();
       if (seq !== viewSeq) return;
-      if (viewerMode === "video" && LD.player) LD.player.setMeta(m);
+      currentVideoMeta = m;
+      if (viewerMode === "video" && LD.player) {
+        LD.player.setMeta(m);
+        if (videoStage === "sdr" && m.hdr) {
+          LD.player.setTranscoding(true, t("hdrToneMapping"));
+          setVideoStatusChip(t("hdrToneMapping"));
+        }
+      }
       var extra = "";
+      if (m.hdr) extra += '<span class="meta-chip hdr-badge"><span>' + esc(m.hdr) + "</span></span>";
       if (m.width && m.height) extra += metaChipHTML(t("resolution"), m.width + " × " + m.height);
       if (m.dpi) extra += metaChipHTML("DPI", String(m.dpi));
       if (m.frameRate) extra += metaChipHTML(t("frameRate"), trimNum(m.frameRate) + " fps");
@@ -294,6 +306,14 @@
     imgGrid = ext === "svg";
     syncImgGrid();
 
+    // Prefer native original delivery for AVIF (all modern browsers support
+    // HDR AVIF natively) and for HEIC/HEIF on Apple Safari (preserves native
+    // Apple HDR Gain Map). If the browser cannot decode the original, fall
+    // back seamlessly to the server-rendered JPEG rendition.
+    var preferNative = ext === "avif" || ((ext === "heic" || ext === "heif") && isAppleSafari());
+    var primarySrc = preferNative ? fileURL(rel, true) : (rendered || fileURL(rel, true));
+    var fallbackSrc = (preferNative && rendered) ? rendered : "";
+
     $viewerImg.onload = function () {
       if (seq !== viewSeq) return;
       setLoading(false);
@@ -301,12 +321,17 @@
       $viewerImg.classList.add("loaded");
     };
     $viewerImg.onerror = function () {
-      if (seq === viewSeq) {
-        setLoading(false);
-        viewerNote(t("previewFailed"));
+      if (seq !== viewSeq) return;
+      if (fallbackSrc) {
+        var next = fallbackSrc;
+        fallbackSrc = "";
+        $viewerImg.src = next;
+        return;
       }
+      setLoading(false);
+      viewerNote(t("previewFailed"));
     };
-    $viewerImg.src = rendered || fileURL(rel, true);
+    $viewerImg.src = primarySrc;
   }
 
   function fitImage() {
@@ -571,22 +596,70 @@
     }
   });
 
+  function isAppleSafari() {
+    var ua = navigator.userAgent || "";
+    return /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|EdgA|EdgiOS|OPR|FxiOS|Firefox/i.test(ua);
+  }
+
+  var codecProbeVideo = null;
+  function browserCanDecodeCodec(codec, dvProfile) {
+    if (dvProfile === 5 && !isAppleSafari()) return false;
+    var c = (codec || "").toLowerCase();
+    if (!c) return true;
+    if (!codecProbeVideo) codecProbeVideo = document.createElement("video");
+    if (!codecProbeVideo || !codecProbeVideo.canPlayType) return false;
+    if (c === "h264" || c === "avc") {
+      return !!codecProbeVideo.canPlayType('video/mp4; codecs="avc1.640028"');
+    }
+    if (c === "hevc" || c === "h265") {
+      return !!(codecProbeVideo.canPlayType('video/mp4; codecs="hvc1.2.4.L153.B0"') ||
+        codecProbeVideo.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'));
+    }
+    if (c === "av1") {
+      return !!(codecProbeVideo.canPlayType('video/mp4; codecs="av01.0.08M.10"') ||
+        codecProbeVideo.canPlayType('video/mp4; codecs="av01.0.04M.08"'));
+    }
+    if (c === "vp9") {
+      return !!(codecProbeVideo.canPlayType('video/mp4; codecs="vp09.02.10.10"') ||
+        codecProbeVideo.canPlayType('video/mp4; codecs="vp09.00.10.08"'));
+    }
+    return false;
+  }
+
+  function containerNeedsRemux(rel) {
+    var ext = (rel || "").split(".").pop().toLowerCase();
+    return ext !== "mp4" && ext !== "m4v";
+  }
+
+  function setVideoStatusChip(label) {
+    if (!$viewerMeta) return;
+    var prev = $viewerMeta.querySelector(".viewer-converting");
+    if (prev) prev.remove();
+    if (label) {
+      $viewerMeta.insertAdjacentHTML("beforeend",
+        '<span class="meta-chip viewer-converting">' + esc(label) + "</span>");
+    }
+  }
+
+  function videoChromeSync(idle) {
+    if (viewerMode === "video") {
+      if (idle) closeViewerExtMenu();
+      $viewer.classList.toggle("chrome-hidden", idle);
+    }
+  }
+
   function showVideo(rel, seq, thumb) {
     viewerMode = "video";
+    videoStage = "direct";
     $viewer.classList.add("media-mode");
     showVideoExtControl();
     if (!LD.player) return viewerNote(t("previewFailed"));
     LD.player.load(fileURL(rel, true), {
       poster: thumb || "",
       transcoding: false,
-      onChrome: function (idle) {
-        if (viewerMode === "video") {
-          if (idle) closeViewerExtMenu();
-          $viewer.classList.toggle("chrome-hidden", idle);
-        }
-      },
-      onError: function () {
-        if (seq === viewSeq) fallbackVideo(rel, seq, thumb);
+      onChrome: videoChromeSync,
+      onError: function (reason) {
+        if (seq === viewSeq) fallbackVideo(rel, seq, thumb, reason);
       },
     });
   }
@@ -596,23 +669,51 @@
     showVideoExtControl();
   }
 
-  function fallbackVideo(rel, seq, thumb) {
+  function fallbackVideo(rel, seq, thumb, reason) {
     if (!HAS_FFMPEG || !LD.player) return showVideoFallbackNote();
     viewerMode = "video";
     $viewer.classList.add("media-mode");
     showVideoExtControl();
-    $viewerMeta.insertAdjacentHTML("beforeend",
-      '<span class="meta-chip viewer-converting">' + esc(t("videoConverting")) + "</span>");
+
+    // Stage 1: lossless container remux (e.g. MKV -> fMP4 with hvc1 tag) so
+    // browsers that natively decode HEVC/AV1 HDR play true HDR at ~1% CPU.
+    var canTryRemux = videoStage === "direct" &&
+      reason !== "no-video" &&
+      containerNeedsRemux(rel) &&
+      (!currentVideoMeta || browserCanDecodeCodec(currentVideoMeta.codec, currentVideoMeta.dvProfile));
+
+    if (canTryRemux) {
+      videoStage = "remux";
+      var remuxLabel = t("remuxing");
+      setVideoStatusChip(remuxLabel);
+      LD.player.load("/api/media/transcode?share=" + encodeURIComponent(shareId) +
+        "&path=" + encodeURIComponent(rel) + "&mode=remux", {
+        poster: thumb || "",
+        transcoding: true,
+        badge: remuxLabel,
+        onChrome: videoChromeSync,
+        onError: function (r) {
+          if (seq === viewSeq) fallbackVideo(rel, seq, thumb, r);
+        },
+      });
+      return;
+    }
+
+    // Stage 2: universal H.264/AAC SDR transcode with automatic HDR -> SDR
+    // tone mapping on the server so HDR clips never wash out gray.
+    if (videoStage === "sdr") {
+      return showVideoFallbackNote();
+    }
+    videoStage = "sdr";
+    var isHDR = !!(currentVideoMeta && currentVideoMeta.hdr);
+    var sdrBadge = isHDR ? t("hdrToneMapping") : t("transcoding");
+    setVideoStatusChip(isHDR ? t("hdrToneMapping") : t("videoConverting"));
     LD.player.load("/api/media/transcode?share=" + encodeURIComponent(shareId) +
-      "&path=" + encodeURIComponent(rel), {
+      "&path=" + encodeURIComponent(rel) + "&mode=sdr", {
       poster: thumb || "",
       transcoding: true,
-      onChrome: function (idle) {
-        if (viewerMode === "video") {
-          if (idle) closeViewerExtMenu();
-          $viewer.classList.toggle("chrome-hidden", idle);
-        }
-      },
+      badge: sdrBadge,
+      onChrome: videoChromeSync,
       onError: function () {
         if (seq === viewSeq) showVideoFallbackNote();
       },
