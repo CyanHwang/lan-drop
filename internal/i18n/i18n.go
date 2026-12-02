@@ -192,6 +192,34 @@ const (
 	WebFrameRate       Msg = "web.frameRate"
 	WebDuration        Msg = "web.duration"
 	WebCodec           Msg = "web.codec"
+	WebCancel          Msg = "web.cancel"
+	WebConfirm         Msg = "web.confirm"
+	WebCreate          Msg = "web.create"
+	WebPrev            Msg = "web.prev"
+	WebNext            Msg = "web.next"
+	WebCopy            Msg = "web.copy"
+	WebCopied          Msg = "web.copied"
+	WebWrap            Msg = "web.wrap"
+	WebGrid            Msg = "web.grid"
+	WebPaperMode       Msg = "web.paperMode"
+	WebPlay            Msg = "web.play"
+	WebPause           Msg = "web.pause"
+	WebMute            Msg = "web.mute"
+	WebUnmute          Msg = "web.unmute"
+	WebFullscreen      Msg = "web.fullscreen"
+	WebExitFullscreen  Msg = "web.exitFullscreen"
+	WebPiP             Msg = "web.pip"
+	WebSpeed           Msg = "web.speed"
+	WebLoop            Msg = "web.loop"
+	WebBack10          Msg = "web.back10"
+	WebFwd10           Msg = "web.fwd10"
+	WebFitFill         Msg = "web.fitFill"
+	WebFitContain      Msg = "web.fitContain"
+	WebTranscoding     Msg = "web.transcoding"
+	WebSpeedBoost      Msg = "web.speedBoost"
+	WebOpenExternal    Msg = "web.openExternal"
+	WebChoosePlayer    Msg = "web.choosePlayer"
+	WebOpeningIn       Msg = "web.openingIn"
 )
 
 var catalogue = map[Lang]map[Msg]string{
@@ -351,6 +379,34 @@ var catalogue = map[Lang]map[Msg]string{
 		WebFrameRate:       "Frame rate",
 		WebDuration:        "Duration",
 		WebCodec:           "Codec",
+		WebCancel:          "Cancel",
+		WebConfirm:         "Confirm",
+		WebCreate:          "Create",
+		WebPrev:            "Previous",
+		WebNext:            "Next",
+		WebCopy:            "Copy",
+		WebCopied:          "Copied to clipboard",
+		WebWrap:            "Wrap lines",
+		WebGrid:            "Transparency grid",
+		WebPaperMode:       "Paper background",
+		WebPlay:            "Play",
+		WebPause:           "Pause",
+		WebMute:            "Mute",
+		WebUnmute:          "Unmute",
+		WebFullscreen:      "Fullscreen",
+		WebExitFullscreen:  "Exit fullscreen",
+		WebPiP:             "Picture in Picture",
+		WebSpeed:           "Playback speed",
+		WebLoop:            "Loop",
+		WebBack10:          "Back 10s",
+		WebFwd10:           "Forward 10s",
+		WebFitFill:         "Fill frame",
+		WebFitContain:      "Fit frame",
+		WebTranscoding:     "Live transcoding",
+		WebSpeedBoost:      "2× Speed",
+		WebOpenExternal:    "Open in local player",
+		WebChoosePlayer:    "Open with local player",
+		WebOpeningIn:       "Opening in %s…",
 	},
 	ZHCN: {
 		ErrServerRunning:     "服务已在运行",
@@ -508,6 +564,34 @@ var catalogue = map[Lang]map[Msg]string{
 		WebFrameRate:       "帧率",
 		WebDuration:        "时长",
 		WebCodec:           "编码",
+		WebCancel:          "取消",
+		WebConfirm:         "确定",
+		WebCreate:          "创建",
+		WebPrev:            "上一个",
+		WebNext:            "下一个",
+		WebCopy:            "复制",
+		WebCopied:          "已复制到剪贴板",
+		WebWrap:            "自动换行",
+		WebGrid:            "透明网格",
+		WebPaperMode:       "纸张白底",
+		WebPlay:            "播放",
+		WebPause:           "暂停",
+		WebMute:            "静音",
+		WebUnmute:          "取消静音",
+		WebFullscreen:      "全屏",
+		WebExitFullscreen:  "退出全屏",
+		WebPiP:             "画中画",
+		WebSpeed:           "播放倍速",
+		WebLoop:            "循环播放",
+		WebBack10:          "后退 10 秒",
+		WebFwd10:           "前进 10 秒",
+		WebFitFill:         "铺满画面",
+		WebFitContain:      "适应画面",
+		WebTranscoding:     "实时转码中",
+		WebSpeedBoost:      "2× 倍速播放中",
+		WebOpenExternal:    "本地播放器打开",
+		WebChoosePlayer:    "选择本地播放器",
+		WebOpeningIn:       "正在调起 %s…",
 	},
 }
 

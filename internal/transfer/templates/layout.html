@@ -4,41 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#06070f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f3f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07080d" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
 <title>{{.Title}}</title>
 <link rel="stylesheet" href="/static/app.css?v={{.Build}}">
 </head>
 <body class="{{if not .ShowDock}}no-dock{{end}}" data-share="{{.ShareID}}" data-dir="{{.Dir}}" data-build="{{.Build}}" data-readonly="{{if .ReadOnly}}1{{else}}0{{end}}" data-ffmpeg="{{if .HasFfmpeg}}1{{else}}0{{end}}">
 <div class="app">
-  <header class="topbar">
-    <a class="brand" href="{{.HomeHref}}">Lan<span>Drop</span></a>
-    <a class="lang-btn" href="{{.LangHref}}" aria-label="{{.LangAria}}" title="{{.LangAria}}">{{.LangLabel}}</a>
-    <div class="root-chip"><span class="dot"></span><b>{{.RootChip}}</b></div>
-  </header>
-  <div class="crumb-row">
-    {{if .HasBack}}<a class="back-btn" href="{{.BackHref}}" aria-label="{{.BackAria}}">{{template "icoBack"}}<span>{{.BackLabel}}</span></a>{{else}}<span class="back-btn off" aria-disabled="true">{{template "icoBack"}}<span>{{.BackLabel}}</span></span>{{end}}
-    <nav class="crumbs" aria-label="{{.PathLabel}}">
-      {{range .Crumbs}}{{if .Sep}}<span class="sep">/</span>{{end}}{{if .Current}}<span class="current" aria-current="page">{{.Name}}</span>{{else}}<a href="{{.Href}}">{{.Name}}</a>{{end}}{{end}}
-    </nav>
+  <div class="chrome-top" id="chromeTop">
+    <header class="topbar">
+      <a class="brand" href="{{.HomeHref}}">Lan<span>Drop</span></a>
+      <a class="lang-btn" href="{{.LangHref}}" aria-label="{{.LangAria}}" title="{{.LangAria}}">{{.LangLabel}}</a>
+      <div class="root-chip"><span class="dot"></span><b>{{.RootChip}}</b></div>
+    </header>
+    <div class="crumb-row">
+      {{if .HasBack}}<a class="back-btn" href="{{.BackHref}}" aria-label="{{.BackAria}}">{{template "icoBack"}}<span>{{.BackLabel}}</span></a>{{else}}<span class="back-btn off" aria-disabled="true">{{template "icoBack"}}<span>{{.BackLabel}}</span></span>{{end}}
+      <nav class="crumbs" aria-label="{{.PathLabel}}">
+        {{range .Crumbs}}{{if .Sep}}<span class="sep">/</span>{{end}}{{if .Current}}<span class="current" aria-current="page">{{.Name}}</span>{{else}}<a href="{{.Href}}">{{.Name}}</a>{{end}}{{end}}
+      </nav>
+    </div>
   </div>
   <main id="main">
     {{template "content" .}}
   </main>
   {{if .ShowDock}}
   <footer class="dock">
-    <button class="action ghost" id="mkdirBtn" type="button" aria-label="{{.NewFolder}}" title="{{.NewFolder}}">{{template "icoNewFolder"}}</button>
-    <button class="action ghost" id="uploadDirBtn" type="button" aria-label="{{.UploadFolder}}" title="{{.UploadFolder}}">{{template "icoFolderUp"}}</button>
-    <button class="action primary" id="uploadBtn" type="button">
-      {{template "icoUpload"}}
-      <span>{{.UploadFiles}}</span>
-    </button>
+    <div class="dock-inner">
+      <button class="action dock-ico-btn" id="mkdirBtn" type="button" aria-label="{{.NewFolder}}" title="{{.NewFolder}}">
+        <span class="act-ico new-folder">{{template "icoNewFolder"}}</span>
+      </button>
+      <button class="action dock-btn" id="uploadDirBtn" type="button" aria-label="{{.UploadFolder}}" title="{{.UploadFolder}}">
+        <span class="act-ico folder-up">{{template "icoFolderUp"}}</span>
+        <span class="act-label">{{.UploadFolder}}</span>
+      </button>
+      <i class="dock-sep" aria-hidden="true"></i>
+      <button class="action primary dock-primary" id="uploadBtn" type="button">
+        <span class="act-ico">{{template "icoUpload"}}</span>
+        <span class="act-label">{{.UploadFiles}}</span>
+      </button>
+    </div>
     <input type="file" id="fileInput" multiple hidden>
     <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
   </footer>
   {{end}}
 </div>
+
 <div class="selbar" id="selBar" role="region" aria-label="{{.SelectAll}}">
   <button class="all" id="selAll" type="button">{{.SelectAll}}</button>
   <span class="count" id="selCount"></span>
@@ -49,7 +60,8 @@
   </button>
   <button class="action ghost" id="selClear" type="button" aria-label="{{.ClearPick}}" title="{{.ClearPick}}">{{template "icoClose"}}</button>
 </div>
-<div class="sheet" id="sheet">
+
+<div class="sheet" id="sheet" aria-hidden="true">
   <div class="sheet-head">
     <b id="sheetTitle">{{.Upload}}</b>
     <span class="spacer"></span>
@@ -58,46 +70,181 @@
   </div>
   <div class="sheet-body" id="sheetBody"></div>
 </div>
+
 <button class="up-pill" id="upPill" type="button" hidden>
   <span class="up-pill-dot"></span><span id="upPillText"></span>
 </button>
-<div class="drop-hint" id="dropHint" hidden><span>{{.DropHere}}</span></div>
+
+<div class="drop-hint" id="dropHint" hidden>
+  <div class="drop-card">
+    <span class="drop-ico">{{template "icoUpload"}}</span>
+    <span>{{.DropHere}}</span>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <form id="zipForm" method="post" action="/api/download/zip" hidden></form>
 
 <div class="row-menu" id="rowMenu" role="menu" hidden>
   <button id="menuView" type="button" role="menuitem">{{template "icoEye"}}<span>{{.View}}</span></button>
+  <button id="menuExtPlay" class="has-sub" type="button" role="menuitem" aria-expanded="false" hidden>
+    <span class="ext-ico-fallback" id="menuExtSvg">{{template "icoExtPlay"}}</span>
+    <img class="ext-inline-icon" id="menuExtImg" alt="" width="18" height="18" hidden>
+    <span class="menu-label">{{.OpenExternal}}</span>
+    <span class="menu-hint" id="menuExtHint" hidden></span>
+    <span class="menu-chev" id="menuExtChev" hidden>{{template "icoChev"}}</span>
+  </button>
   <button id="menuDownload" type="button" role="menuitem">{{template "icoDownload"}}<span>{{.Download}}</span></button>
   {{if .CanWrite}}<button id="menuDelete" class="danger" type="button" role="menuitem">{{template "icoDelete"}}<span>{{.Delete}}</span></button>{{end}}
 </div>
 
+<div class="row-submenu" id="rowSubmenu" role="menu" hidden></div>
+
+<div class="ext-overlay" id="extOverlay" role="dialog" aria-modal="true" aria-labelledby="extOverlayTitle" hidden>
+  <div class="ext-sheet">
+    <div class="ext-sheet-head">
+      <div class="ext-sheet-titles">
+        <h3 id="extOverlayTitle">{{.ChoosePlayer}}</h3>
+        <span class="ext-sheet-file" id="extOverlayFile"></span>
+      </div>
+      <button type="button" class="ext-sheet-close" id="extOverlayClose" aria-label="{{.Close}}">{{template "icoClose"}}</button>
+    </div>
+    <div class="ext-sheet-list" id="extOverlayList"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal" role="dialog" aria-modal="true" hidden>
+  <div class="modal-card">
+    <h3 class="modal-title" id="modalTitle"></h3>
+    <p class="modal-msg" id="modalMsg" hidden></p>
+    <input class="modal-input" id="modalInput" type="text" autocomplete="off" spellcheck="false" hidden>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn ghost" id="modalCancel">{{.Cancel}}</button>
+      <button type="button" class="modal-btn primary" id="modalOk">{{.Confirm}}</button>
+    </div>
+  </div>
+</div>
+
 <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="{{.View}}" hidden>
   <div class="viewer-bar">
-    <span class="viewer-name" id="viewerName"></span>
-    <span class="viewer-tools" id="viewerTools" hidden>
-      <button type="button" id="zoomOut" aria-label="{{.ZoomOut}}" title="{{.ZoomOut}}">−</button>
-      <span class="viewer-pct" id="zoomPct">100%</span>
-      <button type="button" id="zoomIn" aria-label="{{.ZoomIn}}" title="{{.ZoomIn}}">+</button>
-      <button type="button" id="zoomFit" aria-label="{{.ZoomFit}}" title="{{.ZoomFit}}">⤢</button>
-      <button type="button" id="rotateImg" aria-label="{{.Rotate}}" title="{{.Rotate}}">{{template "icoRotate"}}</button>
-    </span>
-    <label class="viewer-toggle" id="jsonToggle" hidden>
-      <input type="checkbox" id="jsonTree" checked>
-      <span>{{.JSONTree}}</span>
-    </label>
-    <button type="button" class="viewer-download" id="viewerDownload" aria-label="{{.Download}}" title="{{.Download}}">{{template "icoDownload"}}</button>
-    <button type="button" class="viewer-close" id="viewerClose" aria-label="{{.Close}}" title="{{.Close}}">{{template "icoClose"}}</button>
+    <div class="viewer-title-group">
+      <span class="viewer-name" id="viewerName"></span>
+      <span class="viewer-index" id="viewerIndex" hidden></span>
+    </div>
+    <div class="viewer-controls">
+      <span class="viewer-pill viewer-tools" id="viewerTools" hidden>
+        <button type="button" id="zoomOut" aria-label="{{.ZoomOut}}" title="{{.ZoomOut}}">{{template "icoZoomOut"}}</button>
+        <span class="viewer-pct" id="zoomPct">100%</span>
+        <button type="button" id="zoomIn" aria-label="{{.ZoomIn}}" title="{{.ZoomIn}}">{{template "icoZoomIn"}}</button>
+        <i class="viewer-sep" aria-hidden="true"></i>
+        <button type="button" id="zoomFit" aria-label="{{.ZoomFit}}" title="{{.ZoomFit}}">{{template "icoZoomFit"}}</button>
+        <button type="button" id="rotateImg" aria-label="{{.Rotate}}" title="{{.Rotate}}">{{template "icoRotate"}}</button>
+        <button type="button" id="imgGridToggle" aria-label="{{.Grid}}" title="{{.Grid}}" aria-pressed="false">{{template "icoGrid"}}</button>
+      </span>
+      <span class="viewer-pill viewer-doc-tools" id="docTools" hidden>
+        <button type="button" id="docCopy" aria-label="{{.Copy}}" title="{{.Copy}}" hidden>{{template "icoCopy"}}</button>
+        <button type="button" id="docWrap" aria-label="{{.Wrap}}" title="{{.Wrap}}" aria-pressed="false" hidden>{{template "icoWrap"}}</button>
+        <button type="button" id="docPaper" aria-label="{{.PaperMode}}" title="{{.PaperMode}}" aria-pressed="false" hidden>{{template "icoPaper"}}</button>
+      </span>
+      <label class="viewer-pill viewer-toggle" id="jsonToggle" hidden>
+        <input type="checkbox" id="jsonTree" checked>
+        <span class="switch-track" aria-hidden="true"><i></i></span>
+        <span>{{.JSONTree}}</span>
+      </label>
+      <div class="viewer-ext-wrap" id="viewerExtWrap" hidden>
+        <button type="button" class="viewer-ext-btn" id="viewerExtBtn" aria-label="{{.OpenExternal}}" title="{{.OpenExternal}}" aria-expanded="false">
+          <span class="ext-ico-fallback" id="viewerExtSvg">{{template "icoExtPlay"}}</span>
+          <img class="viewer-ext-icon" id="viewerExtImg" alt="" width="18" height="18" hidden>
+          <span class="viewer-ext-label" id="viewerExtLabel">{{.OpenExternal}}</span>
+          <span class="viewer-ext-chev" id="viewerExtChev" hidden>{{template "icoChev"}}</span>
+        </button>
+        <div class="viewer-ext-menu" id="viewerExtMenu" role="menu" hidden></div>
+      </div>
+      <button type="button" class="viewer-btn viewer-download" id="viewerDownload" aria-label="{{.Download}}" title="{{.Download}}">{{template "icoDownload"}}</button>
+      <button type="button" class="viewer-btn viewer-close" id="viewerClose" aria-label="{{.Close}}" title="{{.Close}}">{{template "icoClose"}}</button>
+    </div>
   </div>
   <div class="viewer-stage" id="viewerStage">
+    <button type="button" class="viewer-nav prev" id="viewerPrev" aria-label="{{.Prev}}" title="{{.Prev}}" hidden>{{template "icoBack"}}</button>
+    <button type="button" class="viewer-nav next" id="viewerNext" aria-label="{{.Next}}" title="{{.Next}}" hidden>{{template "icoChev"}}</button>
+    <div class="viewer-loader" id="viewerLoader" hidden><span class="spinner" aria-hidden="true"></span></div>
     <div class="viewer-img-wrap" id="viewerImgWrap" hidden><img id="viewerImg" alt=""></div>
-    <video id="viewerVideo" controls playsinline preload="metadata" hidden></video>
+    <div class="vp" id="videoPlayer" hidden>
+      <canvas class="vp-ambient" id="vpAmbient" width="32" height="18" aria-hidden="true"></canvas>
+      <div class="vp-frame" id="vpFrame">
+        <div class="vp-poster" id="vpPoster" aria-hidden="true"></div>
+        <video id="viewerVideo" playsinline preload="metadata"></video>
+        <div class="vp-transcode-badge" id="vpTranscode" hidden><i class="vp-live-dot"></i><span>{{.Transcoding}}</span></div>
+        <div class="vp-boost-pill" id="vpBoost" hidden></div>
+        <div class="vp-spinner" id="vpSpinner" hidden><span class="spinner" aria-hidden="true"></span></div>
+        <button type="button" class="vp-big-play" id="vpBigPlay" aria-label="{{.Play}}">{{template "icoPlay"}}</button>
+        <div class="vp-hud" id="vpHud" aria-hidden="true"></div>
+        <div class="vp-ripple left" id="vpRippleL" aria-hidden="true"><span>« 10s</span></div>
+        <div class="vp-ripple right" id="vpRippleR" aria-hidden="true"><span>10s »</span></div>
+        <div class="vp-controls" id="vpControls">
+          <div class="vp-scrub-wrap" id="vpScrub" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="vp-tip" id="vpTip">0:00</div>
+            <div class="vp-track">
+              <div class="vp-buf" id="vpBuf"></div>
+              <div class="vp-prog" id="vpProg"></div>
+              <div class="vp-thumb" id="vpThumb"></div>
+            </div>
+          </div>
+          <div class="vp-row">
+            <div class="vp-group">
+              <button type="button" class="vp-btn" id="vpPlayBtn" aria-label="{{.Play}}" title="{{.Play}}">
+                <span class="vp-ico-play">{{template "icoPlay"}}</span>
+                <span class="vp-ico-pause" hidden>{{template "icoPause"}}</span>
+              </button>
+              <button type="button" class="vp-btn vp-hide-xs" id="vpBack10" aria-label="{{.Back10}}" title="{{.Back10}}">{{template "icoBack10"}}</button>
+              <button type="button" class="vp-btn vp-hide-xs" id="vpFwd10" aria-label="{{.Fwd10}}" title="{{.Fwd10}}">{{template "icoFwd10"}}</button>
+              <div class="vp-vol" id="vpVolWrap">
+                <button type="button" class="vp-btn" id="vpMuteBtn" aria-label="{{.Mute}}" title="{{.Mute}}">
+                  <span class="vp-ico-vhigh">{{template "icoVolHigh"}}</span>
+                  <span class="vp-ico-vlow" hidden>{{template "icoVolLow"}}</span>
+                  <span class="vp-ico-vmute" hidden>{{template "icoVolMute"}}</span>
+                </button>
+                <div class="vp-vol-slider">
+                  <input type="range" id="vpVolRange" min="0" max="1" step="0.02" value="1" aria-label="Volume">
+                </div>
+              </div>
+              <button type="button" class="vp-time" id="vpTime" title="Time">0:00 / 0:00</button>
+            </div>
+            <div class="vp-group">
+              <div class="vp-speed-wrap" id="vpSpeedWrap">
+                <button type="button" class="vp-btn vp-speed-btn" id="vpSpeedBtn" aria-label="{{.Speed}}" title="{{.Speed}}" aria-haspopup="menu" aria-expanded="false">1×</button>
+                <div class="vp-speed-menu" id="vpSpeedMenu" role="menu" hidden>
+                  <button type="button" role="menuitemradio" data-rate="2">2×</button>
+                  <button type="button" role="menuitemradio" data-rate="1.5">1.5×</button>
+                  <button type="button" role="menuitemradio" data-rate="1.25">1.25×</button>
+                  <button type="button" role="menuitemradio" data-rate="1" class="on">1×</button>
+                  <button type="button" role="menuitemradio" data-rate="0.75">0.75×</button>
+                  <button type="button" role="menuitemradio" data-rate="0.5">0.5×</button>
+                </div>
+              </div>
+              <button type="button" class="vp-btn vp-hide-sm" id="vpLoopBtn" aria-label="{{.Loop}}" title="{{.Loop}}" aria-pressed="false">{{template "icoLoop"}}</button>
+              <button type="button" class="vp-btn vp-hide-sm" id="vpFitBtn" aria-label="{{.FitFill}}" title="{{.FitFill}}" aria-pressed="false">{{template "icoFitFill"}}</button>
+              <button type="button" class="vp-btn" id="vpPipBtn" aria-label="{{.PiP}}" title="{{.PiP}}" hidden>{{template "icoPiP"}}</button>
+              <button type="button" class="vp-btn" id="vpFullBtn" aria-label="{{.Fullscreen}}" title="{{.Fullscreen}}">
+                <span class="vp-ico-fin">{{template "icoFullIn"}}</span>
+                <span class="vp-ico-fout" hidden>{{template "icoFullOut"}}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <div id="viewerDoc" class="viewer-doc" hidden></div>
     <iframe id="viewerFrame" title="{{.View}}" hidden></iframe>
   </div>
   <div class="viewer-meta" id="viewerMeta"></div>
 </div>
 
-<script>window.__T={{.Runtime}};</script>
+<script>window.__T={{.Runtime}};window.__EXT_PLAYERS={{.ExtPlayers}};</script>
 <script src="/static/app.js?v={{.Build}}" defer></script>
+<script src="/static/sheet.js?v={{.Build}}" defer></script>
+<script src="/static/player.js?v={{.Build}}" defer></script>
+<script src="/static/viewer.js?v={{.Build}}" defer></script>
+<script src="/static/upload.js?v={{.Build}}" defer></script>
 </body>
 </html>{{end}}

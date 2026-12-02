@@ -42,6 +42,17 @@ var pageAssets = func() fs.FS {
 	return sub
 }()
 
+// PlayerIconsFS exposes the embedded external video player icons (<id>.png)
+// so the desktop Wails asset server can serve the same single copy without
+// duplicating assets into frontend/public.
+func PlayerIconsFS() fs.FS {
+	sub, err := fs.Sub(staticFS, "static/players")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
 var pageTmpl = template.Must(template.New("page").ParseFS(tmplFS, "templates/*.html"))
 
 // pageBuild identifies the rendered UI. The page carries the same id and
@@ -108,8 +119,7 @@ type viewEntry struct {
 	SizeText     string
 	CreatedText  string
 	ModifiedText string
-	// Viewable drives the "view" item in the row menu. Video is included even
-	// though playback is not wired up yet: the viewer explains that clearly.
+	// Viewable drives the "view" item in the row menu and clicking the file name.
 	Viewable   bool
 	Delay      string
 	AriaSelect string
@@ -188,8 +198,29 @@ type pageData struct {
 	JSONTree     string
 	SharedFolder string
 	DropHere     string
+	Prev         string
+	Next         string
+	Copy         string
+	Wrap         string
+	Grid         string
+	PaperMode    string
+	Cancel       string
+	Confirm      string
+	Play         string
+	Mute         string
+	Fullscreen   string
+	PiP          string
+	Speed        string
+	Loop         string
+	Back10       string
+	Fwd10        string
+	FitFill      string
+	Transcoding  string
+	OpenExternal string
+	ChoosePlayer string
 
-	Runtime template.JS
+	Runtime    template.JS
+	ExtPlayers template.JS
 }
 
 // runtimeMsgs are the strings the page needs after it has loaded. Everything
@@ -254,6 +285,35 @@ var runtimeMsgs = map[string]i18n.Msg{
 	"codec":           i18n.WebCodec,
 	"cancelAllAsk":    i18n.WebCancelAllAsk,
 	"uploadCancelled": i18n.WebUploadCancelled,
+	"cancel":          i18n.WebCancel,
+	"confirm":         i18n.WebConfirm,
+	"create":          i18n.WebCreate,
+	"delete":          i18n.WebDelete,
+	"prev":            i18n.WebPrev,
+	"next":            i18n.WebNext,
+	"copy":            i18n.WebCopy,
+	"copied":          i18n.WebCopied,
+	"wrap":            i18n.WebWrap,
+	"grid":            i18n.WebGrid,
+	"paperMode":       i18n.WebPaperMode,
+	"play":            i18n.WebPlay,
+	"pause":           i18n.WebPause,
+	"mute":            i18n.WebMute,
+	"unmute":          i18n.WebUnmute,
+	"fullscreen":      i18n.WebFullscreen,
+	"exitFullscreen":  i18n.WebExitFullscreen,
+	"pip":             i18n.WebPiP,
+	"speed":           i18n.WebSpeed,
+	"loop":            i18n.WebLoop,
+	"back10":          i18n.WebBack10,
+	"fwd10":           i18n.WebFwd10,
+	"fitFill":         i18n.WebFitFill,
+	"fitContain":      i18n.WebFitContain,
+	"transcoding":     i18n.WebTranscoding,
+	"speedBoost":      i18n.WebSpeedBoost,
+	"openExternal":    i18n.WebOpenExternal,
+	"choosePlayer":    i18n.WebChoosePlayer,
+	"openingIn":       i18n.WebOpeningIn,
 }
 
 // switchLang applies an explicit ?lang= choice and redirects back to the same
@@ -378,8 +438,41 @@ func newPage(lang i18n.Lang, r *http.Request) *pageData {
 		SharedFolder: i18n.T(lang, i18n.WebSharedFolder),
 		DropHere:     i18n.T(lang, i18n.WebDropHere),
 		GoHome:       i18n.T(lang, i18n.WebGoHome),
+		Prev:         i18n.T(lang, i18n.WebPrev),
+		Next:         i18n.T(lang, i18n.WebNext),
+		Copy:         i18n.T(lang, i18n.WebCopy),
+		Wrap:         i18n.T(lang, i18n.WebWrap),
+		Grid:         i18n.T(lang, i18n.WebGrid),
+		PaperMode:    i18n.T(lang, i18n.WebPaperMode),
+		Cancel:       i18n.T(lang, i18n.WebCancel),
+		Confirm:      i18n.T(lang, i18n.WebConfirm),
+		Play:         i18n.T(lang, i18n.WebPlay),
+		Mute:         i18n.T(lang, i18n.WebMute),
+		Fullscreen:   i18n.T(lang, i18n.WebFullscreen),
+		PiP:          i18n.T(lang, i18n.WebPiP),
+		Speed:        i18n.T(lang, i18n.WebSpeed),
+		Loop:         i18n.T(lang, i18n.WebLoop),
+		Back10:       i18n.T(lang, i18n.WebBack10),
+		Fwd10:        i18n.T(lang, i18n.WebFwd10),
+		FitFill:      i18n.T(lang, i18n.WebFitFill),
+		Transcoding:  i18n.T(lang, i18n.WebTranscoding),
+		OpenExternal: i18n.T(lang, i18n.WebOpenExternal),
+		ChoosePlayer: i18n.T(lang, i18n.WebChoosePlayer),
 		Runtime:      runtimeJSON(lang),
+		ExtPlayers:   template.JS("[]"),
 	}
+}
+
+func extPlayersJSON(ids []string) template.JS {
+	players := EnabledExternalPlayers(ids)
+	if len(players) == 0 {
+		return template.JS("[]")
+	}
+	b, err := json.Marshal(players)
+	if err != nil {
+		return template.JS("[]")
+	}
+	return template.JS(b)
 }
 
 func runtimeJSON(lang i18n.Lang) template.JS {
@@ -566,6 +659,9 @@ func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
 	p.CanWrite = !p.ReadOnly
 	p.ShowDock = p.CanWrite
 	p.HasFfmpeg = s.TranscodeAvailable()
+	if s.previewsOn.Load() {
+		p.ExtPlayers = extPlayersJSON(s.ExternalPlayers())
+	}
 	p.RootChip = chipText(lang, len(shares), p.ReadOnly)
 
 	if dir == "" {
@@ -657,9 +753,9 @@ func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
 			if s.previewsOn.Load() && previewable(e.Name, s.ffmpegPath()) {
 				ve.ThumbHref = base
 			}
-			// The viewer is an explicit user action, so its rendition exists
-			// even when automatic listing thumbnails are switched off. Only
-			// formats the browser cannot show on its own need this path.
+			// Only formats the browser cannot display on its own need a
+			// server-rendered viewer rendition; previewsOn is enforced inside
+			// viewable().
 			if s.viewable(e.Name) && viewerImageName(e.Name) {
 				ve.ViewerHref = base + "&size=large"
 			}

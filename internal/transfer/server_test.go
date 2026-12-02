@@ -432,7 +432,10 @@ func TestPageRendersListing(t *testing.T) {
 	if resp.Request.URL.Path != "/s/"+share+"/" {
 		t.Fatalf("single share should redirect to its listing, got %s", resp.Request.URL.Path)
 	}
-	for _, want := range []string{"notes.txt", "photos", "/s/" + share + "/photos/", "app.css?v="} {
+	for _, want := range []string{
+		"notes.txt", "photos", "/s/" + share + "/photos/",
+		"app.css?v=", "app.js?v=", "sheet.js?v=", "player.js?v=", "viewer.js?v=", "upload.js?v=",
+	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("page missing %q", want)
 		}
@@ -560,7 +563,14 @@ func TestPageTruncatesHugeListing(t *testing.T) {
 func TestStaticAssetsAreCacheable(t *testing.T) {
 	_, base, _, _ := newTestServer(t)
 
-	for _, p := range []string{"/static/app.css", "/static/app.js"} {
+	for _, p := range []string{
+		"/static/app.css",
+		"/static/app.js",
+		"/static/sheet.js",
+		"/static/player.js",
+		"/static/viewer.js",
+		"/static/upload.js",
+	} {
 		resp := do(t, "GET", base+p, nil, nil)
 		resp.Body.Close()
 		if resp.StatusCode != 200 {

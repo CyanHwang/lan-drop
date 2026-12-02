@@ -1,6 +1,6 @@
 {{define "content"}}{{if eq .Mode "roots"}}
   {{if .Empty}}
-  <div class="empty">{{template "icoEmpty"}}<span>{{.EmptyText}}</span></div>
+  <div class="empty"><span class="empty-orb">{{template "icoEmpty"}}</span><span>{{.EmptyText}}</span></div>
   {{else}}
   <ul class="files">
     {{range .Roots}}
@@ -17,10 +17,10 @@
 {{else if eq .Mode "files"}}
   <ul class="files" id="fileList"{{if .Empty}} hidden{{end}}>
     {{range .Entries}}
-    <li data-rel="{{.Rel}}" data-dir="{{if .IsDir}}1{{else}}0{{end}}" data-size="{{.SizeText}}" data-created="{{.CreatedText}}" data-modified="{{.ModifiedText}}" data-view="{{if .Viewable}}1{{else}}0{{end}}" data-viewer="{{.ViewerHref}}" style="animation-delay:{{.Delay}}s">
+    <li data-rel="{{.Rel}}" data-dir="{{if .IsDir}}1{{else}}0{{end}}" data-icon="{{.Icon}}" data-size="{{.SizeText}}" data-created="{{.CreatedText}}" data-modified="{{.ModifiedText}}" data-view="{{if .Viewable}}1{{else}}0{{end}}" data-viewer="{{.ViewerHref}}"{{if .ThumbHref}} data-thumb="{{.ThumbHref}}"{{end}} style="animation-delay:{{.Delay}}s">
       <span class="pick-zone" data-pick="{{.Rel}}">
         <button type="button" class="pick" aria-pressed="false" aria-label="{{.AriaSelect}}"><i>{{template "icoCheck"}}</i></button>
-        <span class="ico{{if .IsDir}} dir{{end}}">{{template "icon" .Icon}}{{if .ThumbHref}}<img class="thumb" src="{{.ThumbHref}}" alt="" loading="lazy" decoding="async" onerror="this.remove()">{{end}}</span>
+        <span class="ico {{.Icon}}">{{template "icon" .Icon}}{{if .ThumbHref}}<img class="thumb" src="{{.ThumbHref}}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.remove()">{{if eq .Icon "video"}}<span class="thumb-play" aria-hidden="true">{{template "icoPlay"}}</span>{{end}}{{end}}</span>
       </span>
       {{if .IsDir}}
       <a class="meta" href="{{.Href}}"><span class="name">{{.Name}}</span><span class="sub">{{.Sub}}</span></a>
@@ -35,13 +35,13 @@
     </li>
     {{end}}
   </ul>
-  <div class="empty" id="emptyState"{{if not .Empty}} hidden{{end}}>{{template "icoEmpty"}}<span>{{.EmptyText}}</span></div>
+  <div class="empty" id="emptyState"{{if not .Empty}} hidden{{end}}><span class="empty-orb">{{template "icoEmpty"}}</span><span>{{.EmptyText}}</span></div>
   {{if .Truncated}}
   <div class="trunc"><span>{{.TruncNote}}</span><a href="{{.ShowAllHref}}">{{.ShowAll}}</a></div>
   {{end}}
 {{else}}
   <div class="empty">
-    {{template "icoEmpty"}}
+    <span class="empty-orb">{{template "icoEmpty"}}</span>
     <b>{{.ErrorTitle}}</b>
     <span>{{.ErrorMessage}}</span>
     <a class="action ghost" href="{{.HomeHref}}">{{.GoHome}}</a>
