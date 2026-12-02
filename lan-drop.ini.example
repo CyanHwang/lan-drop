@@ -26,6 +26,10 @@
 ;     that cache. Image formats are built in. Video and HEIC previews also
 ;     work when ffmpeg is available on PATH.
 ;
+;   external_players = vlc, infuse, potplayer
+;     Comma-separated local video player ids offered in the browser's video
+;     row menu when thumbnails (previews) are enabled.
+;
 ;   filter = *.tmp, node_modules
 ;     Entries to hide from the listing. Separate with commas or semicolons.
 ;     Each entry is a name or a glob (* and ?); start it with re: to use a
@@ -41,6 +45,7 @@ language = en
 show_hidden = false
 show_dotfiles = false
 thumbnails = false
+external_players =
 filter =
 
 [share_1]

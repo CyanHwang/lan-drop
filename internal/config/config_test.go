@@ -269,3 +269,19 @@ func TestThumbnailsRoundTripAndDefault(t *testing.T) {
 		t.Fatal("thumbnails should default to false")
 	}
 }
+
+func TestExternalPlayersRoundTrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "lan-drop.ini")
+	in := Config{
+		Language:        "en",
+		Thumbnails:      true,
+		ExternalPlayers: []string{"mxplayer", "vlc", "unknown-app", "vlc", "infuse"},
+	}
+	if err := saveTo(p, in); err != nil {
+		t.Fatal(err)
+	}
+	got := loadFile(p).ExternalPlayers
+	if len(got) != 3 || got[0] != "vlc" || got[1] != "infuse" || got[2] != "mxplayer" {
+		t.Fatalf("externalPlayers = %v, want [vlc infuse mxplayer]", got)
+	}
+}

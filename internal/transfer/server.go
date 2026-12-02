@@ -115,6 +115,9 @@ type StartOptions struct {
 	// Thumbnails generates preview images for the browser listing. Off by
 	// default: decoding costs CPU the host may not want to spend.
 	Thumbnails bool
+	// ExternalPlayers lists enabled local video player ids exposed in the
+	// browser video menu when Thumbnails (previews) are enabled.
+	ExternalPlayers []string
 }
 
 // Server owns the LAN-facing HTTP listener. It is deliberately separate from
@@ -148,6 +151,7 @@ type Server struct {
 	// click open. ffmpeg is resolved once, since it only changes if the user
 	// installs it mid-session.
 	previewsOn atomic.Bool
+	extPlayers atomic.Value // []string
 	ffmpeg     atomic.Value // string
 	thumbs     *thumbCache
 
@@ -230,6 +234,22 @@ func (s *Server) Filter() filterSet {
 		return v
 	}
 	return filterSet{}
+}
+
+// SetExternalPlayers updates the enabled external video player list. Safe to
+// call while serving; the next page request picks it up immediately.
+func (s *Server) SetExternalPlayers(ids []string) {
+	s.extPlayers.Store(NormalizeExternalPlayers(ids))
+}
+
+// ExternalPlayers returns the currently enabled external video player ids.
+func (s *Server) ExternalPlayers() []string {
+	if v, ok := s.extPlayers.Load().([]string); ok && len(v) > 0 {
+		out := make([]string, len(v))
+		copy(out, v)
+		return out
+	}
+	return []string{}
 }
 
 // ViewOptions reports the current listing filters.
@@ -355,6 +375,7 @@ func (s *Server) StartWithOptions(shares []Share, opt StartOptions) (Info, error
 	s.showDotfiles.Store(opt.ShowDotfiles)
 	s.filter.Store(ParseFilter(opt.Filter))
 	s.SetThumbnails(opt.Thumbnails)
+	s.SetExternalPlayers(opt.ExternalPlayers)
 
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

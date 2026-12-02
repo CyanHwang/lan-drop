@@ -78,8 +78,9 @@ func main() {
 		Lang:         configuredLang(cfg.Language),
 		ShowHidden:   cfg.ShowHidden,
 		ShowDotfiles: cfg.ShowDotfiles,
-		Filter:       cfg.Filter,
-		Thumbnails:   cfg.Thumbnails || *thumbs,
+		Filter:          cfg.Filter,
+		Thumbnails:      cfg.Thumbnails || *thumbs,
+		ExternalPlayers: cfg.ExternalPlayers,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())

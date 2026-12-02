@@ -27,8 +27,12 @@ type Config struct {
 	// Thumbnails turns the browser listing's preview images on. Off by
 	// default: decoding is the one thing this server does that costs real CPU,
 	// and a NAS or a Raspberry Pi should not start doing it unasked.
-	Thumbnails bool             `json:"thumbnails"`
-	Shares     []transfer.Share `json:"shares"`
+	Thumbnails bool `json:"thumbnails"`
+	// ExternalPlayers lists enabled local video player ids (e.g. "vlc",
+	// "infuse", "potplayer") offered in the browser's video row menu when
+	// previews are enabled.
+	ExternalPlayers []string         `json:"externalPlayers"`
+	Shares          []transfer.Share `json:"shares"`
 }
 
 // FileName is the portable settings file kept next to the executable.
@@ -70,7 +74,10 @@ func legacyJSONPath() string {
 }
 
 func empty() Config {
-	return Config{Shares: []transfer.Share{}}
+	return Config{
+		ExternalPlayers: []string{},
+		Shares:          []transfer.Share{},
+	}
 }
 
 // legacyINIPath returns the pre-rename config.ini next to the current file.
@@ -149,6 +156,7 @@ func loadFile(p string) Config {
 				cfg.ShowHidden = parseBool(kv["show_hidden"])
 				cfg.ShowDotfiles = parseBool(kv["show_dotfiles"])
 				cfg.Thumbnails = parseBool(kv["thumbnails"])
+				cfg.ExternalPlayers = parseList(kv["external_players"])
 				cfg.Filter = kv["filter"]
 			} else if raw := kv["path"]; raw != "" {
 				path := filepath.Clean(raw)
@@ -189,6 +197,9 @@ func loadFile(p string) Config {
 	}
 	flush()
 
+	if cfg.ExternalPlayers == nil {
+		cfg.ExternalPlayers = []string{}
+	}
 	if cfg.Shares == nil {
 		cfg.Shares = []transfer.Share{}
 	}
@@ -223,6 +234,7 @@ func saveTo(p string, c Config) error {
 	fmt.Fprintf(&b, "show_hidden = %t\r\n", c.ShowHidden)
 	fmt.Fprintf(&b, "show_dotfiles = %t\r\n", c.ShowDotfiles)
 	fmt.Fprintf(&b, "thumbnails = %t\r\n", c.Thumbnails)
+	fmt.Fprintf(&b, "external_players = %s\r\n", strings.Join(transfer.NormalizeExternalPlayers(c.ExternalPlayers), ", "))
 	fmt.Fprintf(&b, "filter = %s\r\n\r\n", c.Filter)
 
 	for i, sh := range c.Shares {
@@ -232,6 +244,17 @@ func saveTo(p string, c Config) error {
 	}
 
 	return os.WriteFile(p, []byte(b.String()), 0o644)
+}
+
+// parseList parses a comma/semicolon-separated list of external player ids.
+func parseList(v string) []string {
+	if strings.TrimSpace(v) == "" {
+		return []string{}
+	}
+	raw := strings.FieldsFunc(v, func(r rune) bool {
+		return r == ',' || r == ';'
+	})
+	return transfer.NormalizeExternalPlayers(raw)
 }
 
 // parseBool accepts the spellings people actually type in an ini file.
