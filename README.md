@@ -29,7 +29,7 @@ Point LanDrop at a folder and start the service. The other end opens a browser a
 | **Multiple folders** | Every shared folder appears under one virtual root, browsable like a normal file tree |
 | **Streaming transfers** | Constant 256 KB of memory. A 100 GB file costs the same as a 1 MB one |
 | **Batch download** | Select files and folders with checkboxes and download them as one zip, streamed uncompressed for LAN speed |
-| **Resumable** | Uploads run in 64 MB chunks, staged in `.part` and renamed only after the length checks out; downloads use standard HTTP `Range` |
+| **Resumable** | Uploads run in 32 MB chunks, staged in `.part` and renamed only after the length checks out; downloads use standard HTTP `Range` |
 | **Live progress** | The desktop window shows direction, speed, elapsed time and the peer's IP for every transfer |
 | **Read-only mode** | Serve files without letting the network write to them |
 | **Two languages** | English and Simplified Chinese, detected on first launch and switchable at runtime |
@@ -188,7 +188,7 @@ Files with a preview open in a full-screen viewer. This whole section requires t
 
 - **Images** — drag to pan, wheel to zoom around the cursor, percentage, rotate and download buttons in the toolbar; the footer shows the name, creation time, modification time, size and resolution (plus DPI when present). The rotate button turns the picture 90° clockwise each time and returns to the original on the fourth click (`R` does the same). Formats the browser renders natively are served as the original file, so EXIF orientation and animated GIFs survive; only HEIC/HEIF, AVIF and TIFF are converted (by ffmpeg) and only the 128 px listing icon is cropped square. A tiled HEIC — what an iPhone writes for a 12 MP photo — is reassembled from its 48 tiles and turned by the container's `irot` property before scaling, because ffmpeg reports that rotation but does not apply it, and mapping the first tile alone shows one corner of the picture. Double-click toggles between fit and 100%.
 - **Markdown** — rendered with a local `marked` and sanitised with `DOMPurify`, so HTML inside a document cannot run script in the page.
-- **docx** — local `docx-preview` keeps Word paragraph and table layout; **xlsx / xls** — local `SheetJS` renders the sheet as a spreadsheet: column widths, merged ranges, row heights, cell fills and number formats from the file, plus a frozen header row, row numbers and zebra striping at full width, up to 400 rows per sheet. Rows arrive in batches as you scroll, so a large sheet does not build sixteen thousand cells before the first one is visible.
+- **docx** — local `docx-preview` keeps Word paragraph and table layout; **xlsx / xls** — local `SheetJS` renders the sheet as a virtualised spreadsheet: column widths, merged ranges, row heights, cell fills and number formats from the file, plus a frozen header row, row numbers, draggable column/row resizers and zebra striping at full width. There is no row cap — only rows in view are mounted in the DOM, so large workbooks stay responsive.
 - **CSV** — parsed into the same table: comma, semicolon and tab are detected automatically, quoted fields may contain the delimiter, newlines and doubled quotes.
 - **JSON** — opens as a collapsible tree (json-formatter-js): one level expanded, keys fold on click, item counts in the header. The `Tree` checkbox in the viewer bar switches to plain text; it is a per-page preference, on by default, and is not stored anywhere. A file that does not parse falls back to text on its own.
 - **Text** — `.txt`, `.log`, `.ini`, `.json`, `.yaml`, source code for most languages and other plain-text formats open in a monospaced, horizontally scrollable view with line numbers (2 MB / 5000 lines, whichever comes first). Decoding falls back to GBK when the bytes are not valid UTF-8.
@@ -224,7 +224,7 @@ The browser page and every endpoint share one port. No extra services.
 | GET | `/api/list?share=&dir=` | Directory listing. Empty `share` returns the virtual root |
 | GET | `/api/download?share=&path=&inline=1` | Single-file download, supports `Range`; `inline=1` serves it for the viewer instead of downloading |
 | GET / POST | `/api/download/zip?share=&dir=&paths=...` | Batch zip. `paths` repeats; POST accepts a form body for large selections |
-| GET | `/api/probe?share=&dir=&name=&total=` | Staged bytes for a file; with `total` it also reports `complete` |
+| GET | `/api/probe?share=&dir=&name=&total=&mtime=&id=` | Staged bytes for a file; with `total` (and optional `mtime`/`id` fingerprint) it also reports `complete` |
 | PUT | `/api/upload?share=&dir=&name=` | Chunked upload. `X-Offset` sets the resume point, `X-Total-Size` declares the file size, `X-Chunk-CRC32` carries the chunk checksum |
 | POST | `/api/upload/cancel?id=` | Marks an upload as cancelled on purpose, deletes its staged data, and tells the desktop to show it as cancelled rather than disconnected |
 | POST | `/api/mkdir?share=&dir=&name=` | Create a folder |
@@ -241,7 +241,7 @@ The browser page and every endpoint share one port. No extra services.
 
 **Concurrency and space**: one writer per destination path — a second device gets `409` with `busy: true`. Free space is checked before the first byte, so a file that cannot fit fails with `507` immediately rather than at 99%.
 
-**Chunks**: the browser sends 64 MB chunks, so a failure costs at most one chunk. Forty-five seconds without progress means the socket is dead; it reconnects and resumes, and never gives up while bytes keep moving.
+**Chunks**: the browser sends 32 MB chunks, so a failure costs at most one chunk. Forty-five seconds without progress means the socket is dead; it reconnects and resumes, and never gives up while bytes keep moving.
 
 **Batch downloads** are stored uncompressed (`zip.Store`) — on a LAN the link is
 the bottleneck, and deflating video or archives just burns CPU. Because the zip

@@ -366,6 +366,13 @@ func isVideoName(name string) bool {
 	return false
 }
 
+// thumbSizeAllowed caps still-image sources to avoid decoding huge pictures
+// into memory. Videos are excluded: ffmpeg seeks the container without loading
+// the whole file, and real recordings routinely exceed 32 MB.
+func thumbSizeAllowed(name string, size int64) bool {
+	return isVideoName(name) || size <= thumbMaxSource
+}
+
 // handleThumb serves one square preview. The `v` parameter in the URL is for
 // the browser's cache only; the key is always recomputed from the file on disk,
 // so a page rendered a moment before the file changed can never poison the
@@ -391,7 +398,7 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := os.Stat(abs)
-	if err != nil || st.IsDir() || st.Size() > thumbMaxSource {
+	if err != nil || st.IsDir() || !thumbSizeAllowed(abs, st.Size()) {
 		http.NotFound(w, r)
 		return
 	}

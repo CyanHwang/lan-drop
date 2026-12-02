@@ -291,9 +291,6 @@ func TestThumbKeyChangesWithMtime(t *testing.T) {
 	}
 }
 
-// A full-screen preview is an explicit click, not an automatic thumbnail, so
-// it must still work while the listing switch is off. The two sizes use
-// different cache entries.
 // With previews on, a full-screen rendition keeps the file's own size inside
 // the 1600 px box — it is not blown up and not cropped square.
 func TestLargePreviewKeepsSourceSize(t *testing.T) {
@@ -344,5 +341,63 @@ func TestLargePreviewKeepsAspectRatio(t *testing.T) {
 	if img.Bounds().Dx() != viewerSize || img.Bounds().Dy() != viewerSize/2 {
 		t.Fatalf("preview is %dx%d, want %dx%d",
 			img.Bounds().Dx(), img.Bounds().Dy(), viewerSize, viewerSize/2)
+	}
+}
+
+// The 32 MB source cap protects the image decoder from memory bombs, not
+// videos: ffmpeg seeks into a clip without reading it all into memory, and
+// real recordings routinely exceed 32 MB.
+func TestThumbSizeLimitAppliesToImagesNotVideos(t *testing.T) {
+	isolateThumbCache(t)
+	s, base, root, share := newTestServer(t)
+	s.SetThumbnails(true)
+
+	oversized := int64(thumbMaxSource) + 1024
+	if thumbSizeAllowed("huge.jpg", oversized) {
+		t.Fatal("oversized image should be rejected")
+	}
+	if !thumbSizeAllowed("clip.mp4", oversized) {
+		t.Fatal("large video should be allowed past the image size cap")
+	}
+
+	var sample bytes.Buffer
+	if err := jpeg.Encode(&sample, image.NewRGBA(image.Rect(0, 0, 16, 16)), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	makeSparse := func(name string) string {
+		p := filepath.Join(root, name)
+		f, err := os.Create(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate(oversized); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		f.Close()
+		st, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Seed the cache so the test exercises handleThumb's size gate without
+		// depending on ffmpeg being installed in the test environment.
+		s.thumbs.remember(thumbKey(p, st.Size(), st.ModTime(), "128"), sample.Bytes())
+		return name
+	}
+
+	imgName := makeSparse("huge.jpg")
+	vidName := makeSparse("clip.mp4")
+
+	imgResp := do(t, "GET", base+"/api/thumb?share="+share+"&path="+imgName, nil, nil)
+	imgResp.Body.Close()
+	if imgResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("oversized image thumb -> %d, want 404", imgResp.StatusCode)
+	}
+
+	vidResp := do(t, "GET", base+"/api/thumb?share="+share+"&path="+vidName, nil, nil)
+	vidResp.Body.Close()
+	if vidResp.StatusCode != http.StatusOK {
+		t.Fatalf("large video thumb -> %d, want 200", vidResp.StatusCode)
 	}
 }

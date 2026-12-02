@@ -142,7 +142,9 @@ func TestReadOnlyRejectsWrites(t *testing.T) {
 func TestStrictPortFailsWhenTaken(t *testing.T) {
 	root := t.TempDir()
 	s1 := New(nil)
-	info, err := s1.StartWithOptions([]Share{{ID: "a", Name: "a", Path: root}}, StartOptions{Port: 0, StrictPort: true})
+	// Let s1 walk forward if DefaultPort is already held by a running LanDrop
+	// instance on the host; s2 below is the one exercising StrictPort.
+	info, err := s1.StartWithOptions([]Share{{ID: "a", Name: "a", Path: root}}, StartOptions{Port: 0})
 	if err != nil {
 		t.Fatalf("first start: %v", err)
 	}

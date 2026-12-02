@@ -3,8 +3,11 @@ package transfer
 import (
 	"encoding/binary"
 	"encoding/json"
+	"net/http"
 	"path/filepath"
 	"testing"
+
+	"github.com/CyanHwang/lan-drop/internal/i18n"
 )
 
 func jfif(density int, units byte) []byte {
@@ -75,5 +78,26 @@ func TestPreviewInfoEndpoint(t *testing.T) {
 	}
 	if meta.Width != 640 || meta.Height != 480 {
 		t.Fatalf("dimensions = %dx%d", meta.Width, meta.Height)
+	}
+}
+
+func TestPreviewInfoMissingPathIsLocalised(t *testing.T) {
+	_, base, _, share := newTestServer(t)
+
+	for lang, want := range map[i18n.Lang]string{
+		i18n.EN:   i18n.T(i18n.EN, i18n.ErrMissingPath),
+		i18n.ZHCN: i18n.T(i18n.ZHCN, i18n.ErrMissingPath),
+	} {
+		resp := do(t, "GET", base+"/api/preview/info?share="+share, nil,
+			map[string]string{"Cookie": langCookie + "=" + string(lang)})
+		var body map[string]string
+		_ = json.NewDecoder(resp.Body).Decode(&body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: status = %d, want 400", lang, resp.StatusCode)
+		}
+		if body["error"] != want {
+			t.Fatalf("%s: error = %q, want %q", lang, body["error"], want)
+		}
 	}
 }

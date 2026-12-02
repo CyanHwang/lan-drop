@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/CyanHwang/lan-drop/internal/i18n"
 )
 
 // previewMeta is the handful of facts the viewer can show about a file. Every
@@ -50,7 +52,7 @@ func (s *Server) handlePreviewInfo(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	rel := strings.Trim(q.Get("path"), "/")
 	if rel == "" {
-		fail(w, http.StatusBadRequest, "missing path")
+		fail(w, http.StatusBadRequest, i18n.T(s.langFor(r), i18n.ErrMissingPath))
 		return
 	}
 	abs, _, err := s.resolve(s.langFor(r), q.Get("share"), rel)

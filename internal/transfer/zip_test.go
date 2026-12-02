@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -272,5 +274,68 @@ func TestZipArchiveName(t *testing.T) {
 		if got := zipArchiveName(c.items, c.dir, c.share); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestZipSkipsPartArtifacts(t *testing.T) {
+	_, base, root, share := newTestServer(t)
+	dir := filepath.Join(root, "uploads")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"done.bin", "half.bin.part", "half.bin.part.meta"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	names := zipNames(readZip(t, base, url.Values{"share": {share}, "paths": {"uploads"}}))
+	if !hasName(names, "uploads/done.bin") {
+		t.Fatalf("done.bin missing from %v", names)
+	}
+	for _, unwanted := range []string{"uploads/half.bin.part", "uploads/half.bin.part.meta"} {
+		if hasName(names, unwanted) {
+			t.Fatalf("%q leaked into zip: %v", unwanted, names)
+		}
+	}
+}
+
+// On Windows, a hidden subdirectory must be skipped as a whole when showHidden
+// is off — otherwise normal files nested inside it would still leak into the
+// archive even though the folder itself is invisible in the listing.
+func TestZipSkipsHiddenSubdir(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("OS hidden attribute is Windows-only")
+	}
+	s, base, root, share := newTestServer(t)
+	s.SetViewOptions(false, false)
+
+	proj := filepath.Join(root, "proj")
+	hiddenDir := filepath.Join(proj, "secret_dir")
+	if err := os.MkdirAll(hiddenDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proj, "keep.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hiddenDir, "inside.txt"), []byte("no"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("attrib", "+H", hiddenDir).Run(); err != nil {
+		t.Skipf("attrib +H failed: %v", err)
+	}
+
+	names := zipNames(readZip(t, base, url.Values{"share": {share}, "paths": {"proj"}}))
+	if hasName(names, "proj/secret_dir/inside.txt") {
+		t.Fatalf("hidden subdirectory leaked into zip: %v", names)
+	}
+	if !hasName(names, "proj/keep.txt") {
+		t.Fatalf("visible file missing from zip: %v", names)
+	}
+
+	s.SetViewOptions(true, false)
+	withHidden := zipNames(readZip(t, base, url.Values{"share": {share}, "paths": {"proj"}}))
+	if !hasName(withHidden, "proj/secret_dir/inside.txt") {
+		t.Fatalf("hidden subdirectory missing when showHidden=true: %v", withHidden)
 	}
 }

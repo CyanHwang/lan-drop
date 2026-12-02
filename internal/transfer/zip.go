@@ -196,12 +196,15 @@ func (s *Server) zipTree(ctx context.Context, zw *zip.Writer, abs, entry string)
 		}
 
 		name := d.Name()
-		// Same two filters the listing applies, so what the user could not see
+		// Same filters the listing applies, so what the user could not see
 		// does not reappear inside the archive.
 		if !showDotfiles && strings.HasPrefix(name, ".") {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
+			return nil
+		}
+		if !d.IsDir() && isPartArtifact(name) {
 			return nil
 		}
 		if filter.Match(name) {
@@ -213,15 +216,21 @@ func (s *Server) zipTree(ctx context.Context, zw *zip.Writer, abs, entry string)
 		if d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
-		if d.IsDir() {
-			return nil
-		}
 
 		info, ierr := d.Info()
 		if ierr != nil {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
 			return nil
 		}
 		if !showHidden && isHiddenInfo(info) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
 			return nil
 		}
 		rel, rerr := filepath.Rel(root, p)
