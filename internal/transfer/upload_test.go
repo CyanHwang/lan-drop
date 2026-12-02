@@ -954,3 +954,116 @@ func TestFailedUploadResumesAndCompletes(t *testing.T) {
 		t.Fatal("staging file survived the completed upload")
 	}
 }
+
+// Overwriting a file with an edited copy of the exact same byte length must
+// not be skipped as "already complete". When the client supplies mtime or an
+// upload id, only a matching completed upload (or exact mtime) counts.
+func TestProbeDoesNotSkipSameSizeOverwrite(t *testing.T) {
+	_, base, root, share := newTestServer(t)
+	target := filepath.Join(root, "cfg.ini")
+	if err := os.WriteFile(target, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	probeWith := func(query string) map[string]any {
+		t.Helper()
+		resp := do(t, "GET", base+"/api/probe?share="+share+"&dir=&name=cfg.ini&"+query, nil, nil)
+		defer resp.Body.Close()
+		var out map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatalf("decode probe: %v", err)
+		}
+		return out
+	}
+
+	// Pre-existing file on host: a client uploading a different 5-byte file
+	// must get complete:false so it actually overwrites.
+	if p := probeWith("total=5&mtime=1700000111"); p["complete"] != false {
+		t.Fatalf("pre-existing same-size file skipped: %+v", p)
+	}
+
+	// Upload the new 5-byte version.
+	resp := put(t, base+"/api/upload?share="+share+"&dir=&name=cfg.ini", []byte("world"), map[string]string{
+		"X-Offset":     "0",
+		"X-Total-Size": "5",
+		"X-File-Size":  "5",
+		"X-File-Mtime": "1700000111",
+		"X-Upload-Id":  "overwrite-test-1",
+	})
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("upload status = %d", resp.StatusCode)
+	}
+
+	// Re-dropping the exact same file skips cleanly.
+	if p := probeWith("total=5&mtime=1700000111"); p["complete"] != true {
+		t.Fatalf("same file re-upload should be complete: %+v", p)
+	}
+	// A dropped final-chunk retry carrying the upload id sees completion too.
+	if p := probeWith("total=5&id=overwrite-test-1"); p["complete"] != true {
+		t.Fatalf("retry probe with same upload id should be complete: %+v", p)
+	}
+	// Editing the file again (same length, new mtime) must NOT skip.
+	if p := probeWith("total=5&mtime=1700000222"); p["complete"] != false {
+		t.Fatalf("edited same-size file was skipped: %+v", p)
+	}
+	// If the host modifies the file on disk afterwards, the old client copy
+	// must no longer be treated as already up to date.
+	future := time.Now().Add(time.Minute)
+	if err := os.Chtimes(target, future, future); err != nil {
+		t.Fatal(err)
+	}
+	if p := probeWith("total=5&mtime=1700000111"); p["complete"] != false {
+		t.Fatalf("host-modified file was still reported complete: %+v", p)
+	}
+}
+
+func TestProbeZeroByteOverwriteNotSkipped(t *testing.T) {
+	_, base, root, share := newTestServer(t)
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("non-empty"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp := do(t, "GET", base+"/api/probe?share="+share+"&dir=&name=a.txt&total=0&mtime=1700000333", nil, nil)
+	defer resp.Body.Close()
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out["complete"] != false {
+		t.Fatalf("0-byte overwrite probe = %+v, want complete:false", out)
+	}
+}
+
+func TestProbeIgnoresMismatchedStaging(t *testing.T) {
+	_, base, _, share := newTestServer(t)
+	url := base + "/api/upload?share=" + share + "&dir=&name=staged.bin"
+
+	first := put(t, url, []byte("0123456789"), map[string]string{
+		"X-Offset":     "0",
+		"X-Total-Size": "20",
+		"X-File-Size":  "20",
+		"X-File-Mtime": "111",
+	})
+	first.Body.Close()
+	if first.StatusCode != 200 {
+		t.Fatalf("first chunk status = %d", first.StatusCode)
+	}
+
+	// Same file sees the 10 staged bytes.
+	respA := do(t, "GET", base+"/api/probe?share="+share+"&dir=&name=staged.bin&total=20&mtime=111", nil, nil)
+	var a map[string]any
+	_ = json.NewDecoder(respA.Body).Decode(&a)
+	respA.Body.Close()
+	if a["size"] != float64(10) || a["exists"] != true {
+		t.Fatalf("same-file probe = %+v, want size:10", a)
+	}
+
+	// A different file with the same name must not be offered those staged bytes.
+	respB := do(t, "GET", base+"/api/probe?share="+share+"&dir=&name=staged.bin&total=20&mtime=222", nil, nil)
+	var b map[string]any
+	_ = json.NewDecoder(respB.Body).Decode(&b)
+	respB.Body.Close()
+	if b["size"] != float64(0) || b["exists"] != false {
+		t.Fatalf("different-file probe = %+v, want size:0", b)
+	}
+}

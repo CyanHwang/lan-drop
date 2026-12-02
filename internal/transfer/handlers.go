@@ -102,8 +102,10 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 // different size must not be mistaken for a partial upload, and a partial
 // upload must never be visible under the real name.
 //
-// `total` is optional. When present it lets the answer include `complete`,
-// which is what lets a re-upload skip a file that is already fully there.
+// `total`, `mtime` and `id` are optional. When `mtime` or `id` is supplied,
+// `complete` is only true when the published file matches this upload's
+// fingerprint or id — so overwriting an existing file with a different file of
+// the exact same byte length is never skipped silently.
 func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	name, err := sanitizeName(q.Get("name"))
@@ -119,16 +121,47 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	total, _ := strconv.ParseInt(q.Get("total"), 10, 64)
+	hasTotal := q.Has("total")
+	total, totalErr := strconv.ParseInt(q.Get("total"), 10, 64)
+	if totalErr != nil || total < 0 {
+		hasTotal = false
+		total = 0
+	}
+	mtime, mtimeErr := strconv.ParseInt(q.Get("mtime"), 10, 64)
+	hasMTime := q.Has("mtime") && mtimeErr == nil
+	id, hasID := normalizeUploadID(q.Get("id"))
 
 	staged := int64(0)
 	if st, err := os.Stat(partPath(abs)); err == nil && !st.IsDir() {
 		staged = st.Size()
+		if staged > 0 && hasTotal && hasMTime {
+			if meta, ok := readPartMeta(abs); !ok || meta.Size != total || meta.MTime != mtime {
+				staged = 0
+			}
+		}
 	}
 
 	complete := false
 	if st, err := os.Stat(abs); err == nil && !st.IsDir() {
-		complete = total <= 0 || st.Size() == total
+		sizeMatch := !hasTotal || st.Size() == total
+		if sizeMatch {
+			if !hasID && !hasMTime {
+				// Callers that omit both mtime and upload id keep the
+				// size-only contract.
+				complete = true
+			} else {
+				if rec, ok := s.completed.get(abs); ok &&
+					rec.size == st.Size() && rec.diskModTime.Equal(st.ModTime()) {
+					if (hasID && rec.uploadID == id) ||
+						(hasMTime && rec.hasMTime && rec.clientMTime == mtime) {
+						complete = true
+					}
+				}
+				if !complete && hasMTime && st.ModTime().UnixMilli() == mtime {
+					complete = true
+				}
+			}
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -193,10 +226,11 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := st.Name()
+	inline := r.URL.Query().Get("inline") == "1"
 	// SVG with inline disposition would run in the page's origin if someone
 	// opened the URL directly. The viewer loads it through <img>, which is
 	// sandboxed and unaffected by Content-Disposition, so keep the attachment.
-	if r.URL.Query().Get("inline") == "1" && !strings.EqualFold(filepath.Ext(name), ".svg") {
+	if inline && !strings.EqualFold(filepath.Ext(name), ".svg") {
 		// The in-page viewer needs the bytes, not a download prompt. The name
 		// stays in the header so a "save as" from anywhere still works.
 		w.Header().Set("Content-Disposition",
@@ -208,6 +242,15 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", contentDisposition(name))
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	// Inline requests come from the in-page viewer (images, documents, video
+	// scrubbing). Counting them as downloads clutters the desktop activity list
+	// and disagrees with /api/thumb and /api/media/transcode, neither of which
+	// reports a transfer.
+	if inline {
+		http.ServeContent(w, r, name, st.ModTime(), f)
+		return
+	}
 
 	dir := path.Dir(rel)
 	if dir == "." {
@@ -510,6 +553,16 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removePartMeta(abs)
+	if st, err := os.Stat(abs); err == nil && !st.IsDir() {
+		_, clientMTime, hasFP := fileFingerprint(r)
+		s.completed.record(abs, completedUpload{
+			uploadID:    id,
+			size:        final,
+			clientMTime: clientMTime,
+			hasMTime:    hasFP,
+			diskModTime: st.ModTime(),
+		})
+	}
 	s.uploads.done(id)
 	rep.finish(final, "")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "size": final, "complete": true})
@@ -585,7 +638,7 @@ func chunkCRC(r *http.Request) (uint32, bool) {
 func fileFingerprint(r *http.Request) (size, mtime int64, ok bool) {
 	size, sizeErr := strconv.ParseInt(r.Header.Get("X-File-Size"), 10, 64)
 	mtime, mtimeErr := strconv.ParseInt(r.Header.Get("X-File-Mtime"), 10, 64)
-	if sizeErr != nil || mtimeErr != nil || size <= 0 {
+	if sizeErr != nil || mtimeErr != nil || size < 0 {
 		return 0, 0, false
 	}
 	return size, mtime, true
@@ -685,6 +738,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	// Clear any staging leftovers too. A hidden .part cannot be removed from
 	// the UI, so without this it would sit in the share forever, invisible.
 	removePart(abs)
+	s.completed.forget(abs)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

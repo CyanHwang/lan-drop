@@ -159,6 +159,9 @@ type Server struct {
 	// Start times per upload id, so a chunked transfer keeps one clock instead
 	// of restarting it on every request.
 	uploads uploadSessions
+	// Recently published uploads, used by /api/probe to confirm whether an
+	// existing file of the same size is really the one the client is sending.
+	completed completedUploads
 	// Closes the staging-file sweeper for the current run.
 	sweepStop chan struct{}
 	// progressInterval overrides how often transfer:progress events are
@@ -444,6 +447,7 @@ func (s *Server) Stop() error {
 	s.showHidden.Store(false)
 	s.showDotfiles.Store(false)
 	s.filter.Store(filterSet{})
+	s.completed.clear()
 	return err
 }
 
@@ -626,7 +630,7 @@ func newID() string {
 // uploadSessions remembers when a transfer started, keyed by the client's
 // upload id. Every chunk is a separate HTTP request, and the start time has to
 // survive between them: it is what makes elapsed time and speed describe the
-// whole file rather than the current 64 MB slice.
+// whole file rather than the current 32 MB slice.
 //
 // The time comes from the server's own clock on purpose. Taking it from the
 // client would import the phone's clock skew straight into the speed figure.
@@ -884,7 +888,7 @@ func (r *reporter) finishCancelled(loaded int64, msg string) {
 // base is the number of bytes already on disk before this request started.
 // Progress is reported as base+written, not written: a chunked upload sends
 // the file in many requests, and a reporter that counted from zero per request
-// would drag the UI back to 0% every 64 MB and report the chunk's size divided
+// would drag the UI back to 0% every 32 MB and report the chunk's size divided
 // by the whole transfer's duration as its speed.
 func copyStream(dst io.Writer, src io.Reader, r *reporter, base int64) (int64, error) {
 	buf := make([]byte, 256*1024)

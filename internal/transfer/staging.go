@@ -131,6 +131,56 @@ func (u *uploadLocks) acquire(key string) (release func(), ok bool) {
 	}, true
 }
 
+// completedUpload remembers a file this server instance finished publishing,
+// pairing the client's fingerprint with the resulting file on disk. That lets
+// /api/probe tell a genuine re-upload or dropped final-chunk retry apart from
+// an edited file that happens to share the same name and byte length.
+type completedUpload struct {
+	uploadID    string
+	size        int64
+	clientMTime int64
+	hasMTime    bool
+	diskModTime time.Time
+}
+
+const completedUploadsCap = 4096
+
+type completedUploads struct {
+	mu sync.Mutex
+	m  map[string]completedUpload
+}
+
+func (c *completedUploads) record(abs string, u completedUpload) {
+	key := strings.ToLower(abs)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil || len(c.m) >= completedUploadsCap {
+		c.m = map[string]completedUpload{}
+	}
+	c.m[key] = u
+}
+
+func (c *completedUploads) get(abs string) (completedUpload, bool) {
+	key := strings.ToLower(abs)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	u, ok := c.m[key]
+	return u, ok
+}
+
+func (c *completedUploads) forget(abs string) {
+	key := strings.ToLower(abs)
+	c.mu.Lock()
+	delete(c.m, key)
+	c.mu.Unlock()
+}
+
+func (c *completedUploads) clear() {
+	c.mu.Lock()
+	c.m = nil
+	c.mu.Unlock()
+}
+
 // humanBytes formats a byte count for error messages. Kept local rather than
 // pulled from a library: it is four lines and one less dependency.
 func humanBytes(n int64) string {
