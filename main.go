@@ -6,6 +6,8 @@ import (
 	"embed"
 	_ "embed"
 	"log"
+	"net/http"
+	"strings"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -74,6 +76,21 @@ func main() {
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
+			// Serve external player icons directly from internal/transfer's
+			// single embedded copy so they are neither duplicated in git nor
+			// embedded twice in the binary, and remain available while the LAN
+			// transfer server is stopped.
+			Middleware: func(next http.Handler) http.Handler {
+				icons := http.StripPrefix("/players/", http.FileServerFS(transfer.PlayerIconsFS()))
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasPrefix(r.URL.Path, "/players/") && r.URL.Path != "/players/" {
+						w.Header().Set("Cache-Control", "public, max-age=86400")
+						icons.ServeHTTP(w, r)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
 		},
 		// Single instance enforcement: active in production builds; disabled in dev mode.
 		SingleInstance: singleInstanceOptions(presentMainWindow),

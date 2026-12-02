@@ -32,6 +32,17 @@ type ThumbInfo = {
   bytes: number
 }
 
+type ExternalPlayer = {
+  id: string
+  name: string
+  nameZh?: string
+  platforms: string[]
+  recommended: boolean
+  scheme: string
+}
+
+type PlatformFilter = 'all' | 'recommended' | 'windows' | 'macos' | 'linux' | 'ios' | 'android'
+
 type Progress = {
   id: string
   name: string
@@ -71,6 +82,41 @@ function normalizeThumbs(raw: unknown): ThumbInfo {
     files: typeof v.files === 'number' ? v.files : 0,
     bytes: typeof v.bytes === 'number' ? v.bytes : 0,
   }
+}
+
+function normalizePlayerCatalog(raw: unknown): ExternalPlayer[] {
+  if (!Array.isArray(raw)) return []
+  const out: ExternalPlayer[] = []
+  for (const item of raw) {
+    const v = (item ?? {}) as Partial<ExternalPlayer>
+    if (typeof v.id !== 'string' || typeof v.name !== 'string') continue
+    out.push({
+      id: v.id,
+      name: v.name,
+      nameZh: typeof v.nameZh === 'string' && v.nameZh ? v.nameZh : undefined,
+      platforms: Array.isArray(v.platforms) ? v.platforms.filter((p): p is string => typeof p === 'string') : [],
+      recommended: Boolean(v.recommended),
+      scheme: typeof v.scheme === 'string' ? v.scheme : '',
+    })
+  }
+  return out
+}
+
+function playerDisplayName(p: ExternalPlayer, lang: Lang): string {
+  return lang === 'zh-Hans' && p.nameZh ? p.nameZh : p.name
+}
+
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((x): x is string => typeof x === 'string')
+}
+
+const PLATFORM_LABELS: Record<string, string> = {
+  windows: 'Windows',
+  macos: 'macOS',
+  linux: 'Linux',
+  ios: 'iOS',
+  android: 'Android',
 }
 
 function normalizeShare(raw: unknown): Share | null {
@@ -236,6 +282,13 @@ const ICO_IDLE = (
   </svg>
 )
 
+const ICO_EXT_PLAYER = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4.5" width="18" height="15" rx="3" />
+    <path d="M10 9.2l5.2 2.8L10 14.8V9.2z" fill="currentColor" stroke="none" />
+  </svg>
+)
+
 export default function App() {
   const [info, setInfo] = useState<Info>(EMPTY_INFO)
   const [shares, setShares] = useState<Share[]>([])
@@ -245,6 +298,12 @@ export default function App() {
   const [copied, setCopied] = useState('')
   const [opts, setOpts] = useState<ViewOptions>(EMPTY_OPTIONS)
   const [thumbs, setThumbs] = useState<ThumbInfo>(EMPTY_THUMBS)
+  const [playerCatalog, setPlayerCatalog] = useState<ExternalPlayer[]>([])
+  const [extPlayers, setExtPlayers] = useState<string[]>([])
+  const [playerModalOpen, setPlayerModalOpen] = useState(false)
+  const [playerDraft, setPlayerDraft] = useState<string[]>([])
+  const [platformTab, setPlatformTab] = useState<PlatformFilter>('recommended')
+  const [savingPlayers, setSavingPlayers] = useState(false)
   // Kept separate from opts so typing does not hit the backend on every key.
   const [filterDraft, setFilterDraft] = useState('')
   const [lang, setLang] = useState<Lang>('en')
@@ -286,6 +345,14 @@ export default function App() {
 
     AppService.ThumbInfo()
       .then((raw: unknown) => setThumbs(normalizeThumbs(raw)))
+      .catch(() => undefined)
+
+    AppService.ExternalPlayerCatalog()
+      .then((raw: unknown) => setPlayerCatalog(normalizePlayerCatalog(raw)))
+      .catch(() => undefined)
+
+    AppService.ExternalPlayers()
+      .then((raw: unknown) => setExtPlayers(normalizeStringList(raw)))
       .catch(() => undefined)
 
     AppService.Status()
@@ -469,6 +536,61 @@ export default function App() {
     }
   }, [])
 
+  const openPlayerModal = useCallback(() => {
+    setPlayerDraft(extPlayers)
+    setPlatformTab('recommended')
+    setPlayerModalOpen(true)
+  }, [extPlayers])
+
+  const closePlayerModal = useCallback(() => {
+    setPlayerModalOpen(false)
+  }, [])
+
+  const toggleDraftPlayer = useCallback((id: string) => {
+    setPlayerDraft((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }, [])
+
+  const visibleCatalog = useMemo(() => {
+    if (platformTab === 'all') return playerCatalog
+    if (platformTab === 'recommended') return playerCatalog.filter((p) => p.recommended)
+    return playerCatalog.filter((p) => p.platforms.includes(platformTab))
+  }, [playerCatalog, platformTab])
+
+  const selectVisiblePlayers = useCallback(() => {
+    setPlayerDraft((prev) => {
+      const set = new Set(prev)
+      for (const p of visibleCatalog) set.add(p.id)
+      return Array.from(set)
+    })
+  }, [visibleCatalog])
+
+  const clearDraftPlayers = useCallback(() => {
+    setPlayerDraft([])
+  }, [])
+
+  const saveExternalPlayers = useCallback(async () => {
+    setSavingPlayers(true)
+    try {
+      const saved = normalizeStringList(await AppService.SetExternalPlayers(playerDraft))
+      setExtPlayers(saved)
+      setPlayerModalOpen(false)
+      setError('')
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e))
+    } finally {
+      setSavingPlayers(false)
+    }
+  }, [playerDraft])
+
+  useEffect(() => {
+    if (!playerModalOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPlayerModalOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [playerModalOpen])
+
   const changeLang = useCallback(async (next: Lang) => {
     try {
       const applied = await AppService.SetLanguage(next)
@@ -595,6 +717,13 @@ export default function App() {
               <input type="checkbox" checked={thumbs.enabled} onChange={toggleThumbs} />
               <span>{t('options.thumbnails')}</span>
             </label>
+            {thumbs.enabled && (
+              <button className="thumb-action" type="button" onClick={openPlayerModal}>
+                {ICO_EXT_PLAYER}
+                <span>{t('options.extPlayers')}</span>
+                {extPlayers.length > 0 && <span className="ext-badge">{extPlayers.length}</span>}
+              </button>
+            )}
             {!thumbs.enabled && thumbs.bytes > 0 && (
               <button className="thumb-clear" type="button" onClick={clearThumbCache}>
                 {t('options.clearCache')} · {fmtSize(thumbs.bytes)}
@@ -794,6 +923,102 @@ export default function App() {
           {items.length > 0 && <div className="activity-foot">{t('activity.foot')}</div>}
         </section>
       </div>
+
+      {playerModalOpen && (
+        <div
+          className="ext-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="extModalTitle"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closePlayerModal()
+          }}
+        >
+          <div className="ext-modal">
+            <div className="ext-modal-head">
+              <div>
+                <h3 id="extModalTitle">{t('options.extPlayersTitle')}</h3>
+                <p>{t('options.extPlayersHint')}</p>
+              </div>
+              <button className="icon-btn" type="button" onClick={closePlayerModal} aria-label={t('options.extCancel')}>
+                {ICO_CLOSE}
+              </button>
+            </div>
+
+            <div className="ext-modal-bar">
+              <div className="ext-tabs" role="tablist">
+                {(['all', 'recommended', 'windows', 'macos', 'linux', 'ios', 'android'] as PlatformFilter[]).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={platformTab === tab}
+                    className={platformTab === tab ? 'ext-tab on' : 'ext-tab'}
+                    onClick={() => setPlatformTab(tab)}
+                  >
+                    {tab === 'all'
+                      ? t('options.extAll')
+                      : tab === 'recommended'
+                        ? t('options.extRecommended')
+                        : PLATFORM_LABELS[tab]}
+                  </button>
+                ))}
+              </div>
+              <div className="ext-quick">
+                <button type="button" className="link-btn" onClick={selectVisiblePlayers}>
+                  {t('options.extSelectAll')}
+                </button>
+                <button type="button" className="link-btn" onClick={clearDraftPlayers}>
+                  {t('options.extClear')}
+                </button>
+              </div>
+            </div>
+
+            <div className="ext-grid">
+              {visibleCatalog.map((p) => {
+                const checked = playerDraft.includes(p.id)
+                const label = playerDisplayName(p, lang)
+                return (
+                  <label key={p.id} className={checked ? 'ext-item on' : 'ext-item'}>
+                    <input type="checkbox" checked={checked} onChange={() => toggleDraftPlayer(p.id)} />
+                    <img
+                      className="ext-item-icon"
+                      src={`/players/${p.id}.png`}
+                      alt=""
+                      width={30}
+                      height={30}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <span className="ext-item-body">
+                      <span className="ext-item-name" title={label}>{label}</span>
+                      <span className="ext-item-plats">
+                        {p.platforms.map((pl) => (
+                          <span className="ext-plat" key={pl}>
+                            {PLATFORM_LABELS[pl] ?? pl}
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+
+            <div className="ext-modal-foot">
+              <span className="ext-count">{t('options.extSelected', { count: playerDraft.length })}</span>
+              <div className="ext-foot-actions">
+                <button type="button" className="btn ghost" onClick={closePlayerModal}>
+                  {t('options.extCancel')}
+                </button>
+                <button type="button" className="btn primary" onClick={saveExternalPlayers} disabled={savingPlayers}>
+                  {t('options.extSave')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

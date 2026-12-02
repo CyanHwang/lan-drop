@@ -73,8 +73,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI", "PingFang SC",
-    "Hiragino Sans GB", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
   font-size: 14px;
   line-height: 1.5;
   overflow: hidden;
@@ -729,14 +728,23 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
+  gap: 6px 12px;
   margin-top: 12px;
 }
 
+/* Keep checkbox and inline action buttons at the exact same 26px height so
+   toggling previews never shifts the row vertically. */
+.thumb-opts > .check {
+  height: 26px;
+}
+
 .thumb-clear {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
   border: 0;
   background: none;
-  padding: 2px 0;
+  padding: 0;
   font: inherit;
   font-size: 12px;
   color: var(--accent);
@@ -1504,6 +1512,287 @@ button:disabled {
   font-size: 10.5px;
   color: var(--muted);
   user-select: none;
+}
+
+/* ---------------- external video players settings ---------------- */
+
+.thumb-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line-2));
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.thumb-action svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.thumb-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+}
+.thumb-action:active {
+  transform: scale(0.97);
+}
+.ext-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes ext-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ext-modal-in {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.ext-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(10, 12, 20, 0.36);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: ext-backdrop-in 0.18s ease both;
+}
+@media (prefers-color-scheme: dark) {
+  .ext-modal-backdrop {
+    background: rgba(0, 0, 0, 0.58);
+  }
+}
+
+.ext-modal {
+  width: min(100%, 740px);
+  max-height: min(86vh, 620px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: saturate(190%) blur(28px);
+  -webkit-backdrop-filter: saturate(190%) blur(28px);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: ext-modal-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ext-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ext-modal-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+.ext-modal-head p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ext-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.ext-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ext-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ext-tab {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.16s, color 0.16s;
+}
+.ext-tab:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.ext-tab.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ext-quick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.ext-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 20px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.ext-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.16s, border-color 0.16s, transform 0.16s ease;
+}
+.ext-item:hover {
+  border-color: var(--line-2);
+  background: var(--surface-2);
+}
+.ext-item.on {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: var(--accent-soft);
+}
+.ext-item input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.ext-item-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  object-fit: contain;
+  flex-shrink: 0;
+  user-select: none;
+  pointer-events: none;
+}
+.ext-item-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ext-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-item-plats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ext-plat {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 1px 6px;
+  border-radius: 999px;
+  line-height: 1.4;
+}
+.ext-item.on .ext-plat {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.ext-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.ext-count {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ext-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ext-foot-actions .btn {
+  padding: 7px 16px;
+  min-height: 34px;
+  font-size: 13px;
+}
+
+@media (max-width: 680px) {
+  .ext-modal-bar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .ext-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+@media (max-width: 540px) {
+  .ext-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------------- motion preferences ---------------- */

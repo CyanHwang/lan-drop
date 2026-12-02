@@ -49,6 +49,21 @@ export function CopyText(text: string): $CancellablePromise<void> {
 }
 
 /**
+ * ExternalPlayerCatalog returns every built-in local video player option for
+ * the desktop settings modal.
+ */
+export function ExternalPlayerCatalog(): $CancellablePromise<transfer$0.ExternalPlayer[] | null> {
+    return $Call.ByID(1508282867);
+}
+
+/**
+ * ExternalPlayers returns the persisted list of enabled external video players.
+ */
+export function ExternalPlayers(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3969555181);
+}
+
+/**
  * L returns the active UI language.
  */
 export function L(): $CancellablePromise<i18n$0.Lang> {
@@ -95,6 +110,14 @@ export function RemoveShare(id: string): $CancellablePromise<transfer$0.Share[] 
  */
 export function RevealShare(id: string): $CancellablePromise<void> {
     return $Call.ByID(3339728998, id);
+}
+
+/**
+ * SetExternalPlayers persists the enabled local video players and applies them
+ * immediately to the running LAN server.
+ */
+export function SetExternalPlayers(ids: string[] | null): $CancellablePromise<string[] | null> {
+    return $Call.ByID(105697805, ids);
 }
 
 /**

@@ -177,6 +177,36 @@ func (a *AppService) SetThumbnails(on bool) (ThumbInfo, error) {
 	return a.ThumbInfo(), nil
 }
 
+// ExternalPlayerCatalog returns every built-in local video player option for
+// the desktop settings modal.
+func (a *AppService) ExternalPlayerCatalog() []transfer.ExternalPlayer {
+	return transfer.ExternalPlayerCatalog()
+}
+
+// ExternalPlayers returns the persisted list of enabled external video players.
+func (a *AppService) ExternalPlayers() []string {
+	return transfer.NormalizeExternalPlayers(config.Load().ExternalPlayers)
+}
+
+// SetExternalPlayers persists the enabled local video players and applies them
+// immediately to the running LAN server.
+func (a *AppService) SetExternalPlayers(ids []string) ([]string, error) {
+	norm := transfer.NormalizeExternalPlayers(ids)
+	cfg := config.Load()
+	cfg.ExternalPlayers = norm
+	if err := config.Save(cfg); err != nil {
+		return nil, a.err(i18n.ErrConfigWrite, err)
+	}
+
+	a.mu.Lock()
+	srv := a.srv
+	a.mu.Unlock()
+	if srv != nil {
+		srv.SetExternalPlayers(norm)
+	}
+	return norm, nil
+}
+
 // ClearThumbCache deletes generated previews without touching the switch. The
 // window offers it while the feature is off, which is when a leftover cache is
 // otherwise invisible.
@@ -322,12 +352,13 @@ func (a *AppService) Start(port int) (transfer.Info, error) {
 	}
 	cfg := config.Load()
 	return srv.StartWithOptions(cfg.Shares, transfer.StartOptions{
-		Port:         port,
-		Lang:         i18n.Resolve(cfg.Language),
-		ShowHidden:   cfg.ShowHidden,
-		ShowDotfiles: cfg.ShowDotfiles,
-		Filter:       cfg.Filter,
-		Thumbnails:   cfg.Thumbnails,
+		Port:            port,
+		Lang:            i18n.Resolve(cfg.Language),
+		ShowHidden:      cfg.ShowHidden,
+		ShowDotfiles:    cfg.ShowDotfiles,
+		Filter:          cfg.Filter,
+		Thumbnails:      cfg.Thumbnails,
+		ExternalPlayers: cfg.ExternalPlayers,
 	})
 }
 
