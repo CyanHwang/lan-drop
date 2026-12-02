@@ -31,6 +31,8 @@ Point LanDrop at a folder and start the service. The other end opens a browser a
 | **Batch download** | Select files and folders with checkboxes and download them as one zip, streamed uncompressed for LAN speed |
 | **Resumable** | Uploads run in 32 MB chunks, staged in `.part` and renamed only after the length checks out; downloads use standard HTTP `Range` |
 | **Live progress** | The desktop window shows direction, speed, elapsed time and the peer's IP for every transfer |
+| **In-page viewer & HDR** | Preview images (including Ultra HDR / AVIF / HEIC), videos (custom frosted player, HDR remux & tone mapping), Markdown, Word, Excel, CSV, JSON, code and PDF offline |
+| **External video players** | Optional one-click handoff to 40 local players (VLC, PotPlayer, IINA, Infuse, MPV, XPlayer, etc.) across Windows, macOS, Linux, iOS and Android |
 | **Read-only mode** | Serve files without letting the network write to them |
 | **Two languages** | English and Simplified Chinese, detected on first launch and switchable at runtime |
 | **Portable** | Settings live in `lan-drop.ini` next to the executable. Copy the folder, keep your setup |
@@ -137,6 +139,8 @@ Settings live in `lan-drop.ini` **next to the executable**, so the whole thing i
 language = en            ; en | zh-Hans
 show_hidden = false      ; include entries with the OS hidden attribute
 show_dotfiles = false    ; include entries whose name starts with a dot
+thumbnails = false       ; enable thumbnails, viewer and transcoding
+external_players =       ; e.g. vlc, infuse, potplayer, xplayer
 filter = *.tmp, node_modules   ; hide these from the listing
 
 [share_1]
@@ -186,23 +190,25 @@ Each row keeps a single "⋯" trigger: files offer view, download and delete, fo
 
 Files with a preview open in a full-screen viewer. This whole section requires the preview switch to be on; with it off, nothing here is offered and no preview endpoint answers.
 
-- **Images** — drag to pan, wheel to zoom around the cursor, percentage, rotate and download buttons in the toolbar; the footer shows the name, creation time, modification time, size and resolution (plus DPI when present). The rotate button turns the picture 90° clockwise each time and returns to the original on the fourth click (`R` does the same). Formats the browser renders natively are served as the original file, so EXIF orientation and animated GIFs survive; only HEIC/HEIF, AVIF and TIFF are converted (by ffmpeg) and only the 128 px listing icon is cropped square. A tiled HEIC — what an iPhone writes for a 12 MP photo — is reassembled from its 48 tiles and turned by the container's `irot` property before scaling, because ffmpeg reports that rotation but does not apply it, and mapping the first tile alone shows one corner of the picture. Double-click toggles between fit and 100%.
-- **Markdown** — rendered with a local `marked` and sanitised with `DOMPurify`, so HTML inside a document cannot run script in the page.
-- **docx** — local `docx-preview` keeps Word paragraph and table layout; **xlsx / xls** — local `SheetJS` renders the sheet as a virtualised spreadsheet: column widths, merged ranges, row heights, cell fills and number formats from the file, plus a frozen header row, row numbers, draggable column/row resizers and zebra striping at full width. There is no row cap — only rows in view are mounted in the DOM, so large workbooks stay responsive.
+- **Images** — 1:1 instant drag-to-pan, wheel/pinch zoom, percentage, rotate, transparency grid and download buttons in the toolbar; the footer shows timestamps, size, resolution, DPI and an HDR badge (`Ultra HDR` / `HDR10` / `HLG`) when present. Formats the browser renders natively (including Ultra HDR JPEG, HDR PNG, AVIF, and HEIC/HEIF on Safari) load as the original file so EXIF orientation, animations and native HDR survive, seamlessly falling back to the server-rendered JPEG (with HDR → SDR tone mapping for PQ/HLG stills) when a browser cannot decode them. A tiled HEIC — what an iPhone writes for a 12 MP photo — is reassembled from its 48 tiles and turned by the container's `irot` property before scaling. Double-click toggles between fit and 100%.
+- **Markdown** — rendered with a local `marked` and sanitised with `DOMPurify`, so HTML inside a document cannot run script in the page, with a light-paper toggle in dark mode.
+- **docx** — local `docx-preview` keeps Word paragraph and table layout, with automatic fit-to-screen scaling on phones, pinch/toolbar zoom and a light-paper toggle; **xlsx / xls** — local `SheetJS` renders the sheet as a virtualised spreadsheet: column widths, merged ranges, row heights, cell fills and number formats from the file, plus a frozen header row, row numbers, draggable column/row resizers and zebra striping at full width. There is no row cap — only rows in view are mounted in the DOM, so large workbooks stay responsive.
 - **CSV** — parsed into the same table: comma, semicolon and tab are detected automatically, quoted fields may contain the delimiter, newlines and doubled quotes.
-- **JSON** — opens as a collapsible tree (json-formatter-js): one level expanded, keys fold on click, item counts in the header. The `Tree` checkbox in the viewer bar switches to plain text; it is a per-page preference, on by default, and is not stored anywhere. A file that does not parse falls back to text on its own.
-- **Text** — `.txt`, `.log`, `.ini`, `.json`, `.yaml`, source code for most languages and other plain-text formats open in a monospaced, horizontally scrollable view with line numbers (2 MB / 5000 lines, whichever comes first). Decoding falls back to GBK when the bytes are not valid UTF-8.
+- **JSON** — opens as a collapsible tree (json-formatter-js): one level expanded, keys fold on click, item counts in the header. The `Tree` switch in the viewer bar toggles plain text; it is a per-page preference, on by default, and is not stored anywhere. A file that does not parse falls back to text on its own.
+- **Text** — `.txt`, `.log`, `.ini`, `.json`, `.yaml`, source code for most languages and other plain-text formats open in a monospaced, horizontally scrollable view with line numbers, copy and line-wrap toggles (2 MB / 5000 lines, whichever comes first). Decoding falls back to GBK when the bytes are not valid UTF-8.
 - **PDF** — the browser's built-in viewer.
-- **Video** — plays the original file with native controls, using HTTP `Range`, so scrubbing is instant and the host does no work. When the browser has no decoder for that container or codec (HEVC `.mov`, `.avi`, `.wmv`), the page asks the host to re-encode to H.264/AAC on the fly with ffmpeg and streams the result; that fallback can only seek within what has already been sent. Without ffmpeg the viewer says so and offers the download button. Resolution, frame rate, duration and codec come from ffprobe.
+- **Video** — custom frosted-glass player with keyboard shortcuts, playback speed, loop, fill/contain, Picture-in-Picture, ambient glow, touch scrub gestures and long-press 2× speed boost. Plays the original file via HTTP `Range` first (preserving native HDR on capable browsers). If the browser cannot open the container or hits an audio-only black screen (`videoWidth === 0`), playback steps automatically through lossless fragmented-MP4 remux (`-c:v copy` with `hvc1` tag so HEVC HDR `.mkv` plays in native HDR at minimal CPU) and hardware-accelerated H.264/AAC transcoding (`NVENC` / `QSV` / `AMF` / `VideoToolbox` / `VAAPI`, with automatic CPU fallback) with HDR → SDR tone mapping (`zscale + tonemap`) so HDR clips never wash out gray. Resolution, frame rate, duration, codec and HDR format (`HDR10` / `HLG` / `Dolby Vision`) come from ffprobe.
+- **External local video players** — when enabled in desktop options, both the video row menu and the video viewer top bar expose a launcher for up to 40 curated local players (VLC, PotPlayer, IINA, Infuse, SenPlayer, VidHub, MPV, MX Player, XPlayer, etc.) with bundled icons. A single enabled player launches directly in one tap; multiple players open a height-limited desktop menu or a mobile bottom sheet and pause in-page playback before handing off the stream URL.
 
-All preview libraries are vendored under `internal/transfer/static/vendor/`, loaded only when needed, and work offline. Licences are listed in that directory.
+All preview libraries and player icons are embedded locally under `internal/transfer/static/`, loaded only when needed, and work offline. Licences are listed in `internal/transfer/static/vendor/README.md`.
 
 ### Preview and view
 
-One switch, in the desktop window's options area, controls everything that is not plain file transfer: listing thumbnails and the in-page viewer. Off (the default) the browser shows names, sizes and dates only — no icons, no `/api/thumb`, no `/api/preview/info`, no transcoding, and no row that opens anything. The switch is persisted as `thumbnails` in `lan-drop.ini`, works whether the service is running or not, and clears the cache when turned off.
+One switch, in the desktop window's options area, controls everything that is not plain file transfer: listing thumbnails, the in-page viewer and external video player links. Off (the default) the browser shows names, sizes and dates only — no icons, no `/api/thumb`, no `/api/preview/info`, no transcoding, and no row that opens anything. The switch is persisted as `thumbnails` in `lan-drop.ini`, works whether the service is running or not, and clears the cache when turned off.
 
+- When enabled, **External video players** appears right next to the switch; its picker opens on the **Recommended** tab by default and filters across Windows, macOS, Linux, iOS and Android, saving selections to `external_players` in `lan-drop.ini`
 - JPEG / PNG / GIF / WebP / BMP / TIFF are decoded in-process; no extra component
-- With `ffmpeg` on PATH, video, HEIC/HEIF and AVIF previews are added, and the viewer can transcode a video the browser cannot play; without it those rows keep the generic icon and such videos offer only a download. Don't have it? [Installing ffmpeg](docs/ffmpeg.md) walks through the download and the PATH entry, about three minutes.
+- With `ffmpeg` on PATH, video, HEIC/HEIF and AVIF previews are added, and the viewer can remux or hardware-transcode (with HDR → SDR tone mapping for both playback and thumbnails) videos the browser cannot decode natively; without it those rows keep the generic icon and such videos offer download or external-player handoff. Don't have it? [Installing ffmpeg](docs/ffmpeg.md) walks through the download and the PATH entry, about three minutes.
 - Previews live in the OS cache directory (`%LOCALAPPDATA%\lan-drop\thumbs` / `~/.cache/lan-drop/thumbs`). They are evicted after 7 days or when the directory passes 256 MB. Clearing the system cache removes them too, without touching any original file
 - The cache key is path + size + modification time, so overwriting a file with the same name just generates a new preview. The one case it cannot see is a replacement with both the same size and the same timestamp (timestamp-preserving copies, FAT's 2-second granularity); the old icon then lasts until the file changes again
 - Each preview is ~4 KB and decoding is limited to two workers, so transfers keep their CPU
@@ -217,10 +223,10 @@ The browser page and every endpoint share one port. No extra services.
 |---|---|---|
 | GET | `/` | Share picker (a single share redirects straight to it) |
 | GET | `/s/{share}/{dir}` | Rendered directory listing |
-| GET | `/static/` | Stylesheet and script, immutable-cached per build |
-| GET | `/api/thumb?share=&path=&v=&size=large` | Square icon by default; `size=large` keeps the aspect ratio for the viewer. `v` is only a browser cache key |
-| GET | `/api/preview/info?share=&path=` | Viewer metadata: pixels, DPI, frame rate, duration, codec; missing fields omitted |
-| GET | `/api/media/transcode?share=&path=` | Live H.264/AAC MP4 for a video the browser cannot decode. Needs ffmpeg; the response is the encoder's pipe, not a stored file |
+| GET | `/static/` | Stylesheet, scripts and bundled player icons, immutable-cached per build |
+| GET | `/api/thumb?share=&path=&v=&size=large` | Square icon by default; `size=large` keeps the aspect ratio for the viewer (HDR sources are tone-mapped to SDR). `v` is only a browser cache key |
+| GET | `/api/preview/info?share=&path=` | Viewer metadata: pixels, DPI, frame rate, duration, codec, HDR format and Dolby Vision profile; missing fields omitted |
+| GET | `/api/media/transcode?share=&path=&mode=` | Live fragmented MP4 stream (`mode=remux` copies original video/HDR; `mode=sdr` hardware-transcodes H.264/AAC with HDR → SDR tone mapping). Needs ffmpeg; streamed from pipe, never written to disk |
 | GET | `/api/list?share=&dir=` | Directory listing. Empty `share` returns the virtual root |
 | GET | `/api/download?share=&path=&inline=1` | Single-file download, supports `Range`; `inline=1` serves it for the viewer instead of downloading |
 | GET / POST | `/api/download/zip?share=&dir=&paths=...` | Batch zip. `paths` repeats; POST accepts a form body for large selections |
@@ -273,14 +279,17 @@ internal/i18n        Message catalogue and OS language detection
 internal/transfer    HTTP server, path validation, streaming, progress
   server.go          Listener lifecycle, routing, path resolution
   handlers.go        The single-file and write endpoints
-  thumb.go           Thumbnail and viewer-size rendering, cache and eviction
-  preview_info.go    Pixels, DPI, frame rate, duration and codec for the viewer
-  media.go           Live H.264/AAC fallback for video the browser cannot decode
+  thumb.go           Thumbnail and viewer-size rendering (with HDR tone mapping), cache and eviction
+  preview_info.go    Pixels, DPI, HDR markers, frame rate, duration and codec for the viewer
+  hdr.go             HDR stream probing, filter capability detection and tone-mapping pipeline
+  hwaccel.go         FFmpeg hardware decode/encode probing (NVENC/QSV/AMF/VideoToolbox/VAAPI) with CPU fallback
+  media.go           Lossless fMP4 remux and live H.264/AAC transcode fallback
+  external_players.go Curated 40-player catalog and URL/Intent scheme normalization
   zip.go             Streaming batch zip, folder walking, entry naming
   netutil.go         Port probing, LAN address ranking
-  view.go            Page rendering: template data, paths, language
+  view.go            Page rendering: template data, paths, language, shared PlayerIconsFS
   templates/         html/template sources (shell, listing, icons)
-  static/            Browser CSS and JS, cached by build id
+  static/            Modular browser CSS/JS (app, player, viewer, sheet, upload) and bundled player icons
 ```
 
 ## Security

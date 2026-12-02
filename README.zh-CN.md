@@ -31,6 +31,8 @@
 | **批量下载** | 复选框勾选多个文件和文件夹，打包成一个 zip 下载；不压缩，走满局域网带宽 |
 | **断点续传** | 上传按 32 MB 分片 + `X-Offset` 续传，字节先进 `.part` 暂存、校验总长后才原子改名；单文件下载走标准 HTTP `Range` |
 | **实时进度** | 桌面端显示每个传输的方向、速度、耗时和对端 IP |
+| **内嵌查看与 HDR** | 离线预览图片（含 Ultra HDR / AVIF / HEIC）、视频（毛玻璃自定义播放器、HDR 无损封装与色调映射）、Markdown、Word、Excel、CSV、JSON、代码和 PDF |
+| **本地视频外链** | 可按需开启 40 款本地播放器（VLC、PotPlayer、IINA、Infuse、MPV、XPlayer 等，含图标），覆盖 Windows / macOS / Linux / iOS / Android 一键唤起 |
 | **只读模式** | 只给人看，不让网络改你的文件 |
 | **中英双语** | 首次启动自动检测，运行时可切换 |
 | **绿色便携** | 配置存在可执行文件同级的 `lan-drop.ini`，拷走即用 |
@@ -137,6 +139,8 @@ docker run --rm -p 57577:57577 -v /host/photos:/data/photos lan-drop -share /dat
 language = en            ; en | zh-Hans
 show_hidden = false      ; 显示带系统隐藏属性的项
 show_dotfiles = false    ; 显示以 . 开头的项
+thumbnails = false       ; 启用缩略图、预览查看与转码
+external_players =       ; 例如 vlc, infuse, potplayer, xplayer
 filter = *.tmp, node_modules   ; 从列表中隐藏这些
 
 [share_1]
@@ -184,23 +188,25 @@ filter = *.tmp; node_modules; re:^\.(git|svn)$
 
 支持的格式点「查看」会打开全屏预览。整节内容都要求「启用预览与查看」处于打开状态；关闭后这里的能力一概不提供，预览接口也不响应：
 
-- **图片** —— 按住拖动、鼠标滚轮以光标为中心缩放，顶栏有缩放百分比、旋转和下载按钮，底栏显示文件名、创建时间、修改时间、大小和分辨率（有 DPI 时也显示）。旋转按钮每次顺时针转 90°，第四下回到原方向（按 `R` 同效）。浏览器原生支持的格式直接给原文件，EXIF 方向和动图都不会丢；只有 HEIC/HEIF、AVIF、TIFF 由 ffmpeg 转换后展示，只有列表里的 128px 图标才裁成正方形。iPhone 拍的 12MP HEIC 是 48 个 512px 图块拼成的，服务端会先按图块偏移拼回整幅、再按容器里的 `irot` 属性转正后缩放——ffmpeg 会报告这个旋转却不执行，而只取第一个图块只能得到照片的一个角。双击在适应窗口与 100% 间切换
-- **Markdown** —— 本地 `marked` + `DOMPurify` 渲染并消毒，避免文档里的 HTML 在页面里执行脚本
-- **docx** —— 本地 `docx-preview` 保留 Word 的段落与表格排版；**xlsx / xls** —— 本地 `SheetJS` 按虚拟滚动表格还原：列宽、合并单元格、行高、单元格底色和数字格式都取自文件，另有冻结的表头行、行号、可拖拽调整的列宽/行高和斑马纹，铺满窗口宽度。不限制行数，只挂载当前视口可见的行，大工作表也能流畅滚动
+- **图片** —— 跟手无延迟 1:1 拖拽、滚轮/双指缩放，顶栏带缩放比例、旋转、透明网格与下载按钮；底栏显示时间戳、大小、分辨率、DPI 以及 HDR 标识（`Ultra HDR` / `HDR10` / `HLG`）。浏览器原生支持的格式（含 Ultra HDR JPEG、HDR PNG、AVIF 以及 Safari 下的 HEIC/HEIF）直接加载原文件，完整保留 EXIF 方向、动图与真 HDR；浏览器无法解码时自动平滑回退到服务端渲染的 JPEG（纯 PQ/HLG 静态图自动做 HDR → SDR 色调映射）。iPhone 拍的 12MP 分块 HEIC 会先拼回整幅并按容器 `irot` 属性转正。双击在适应窗口与 100% 间切换
+- **Markdown** —— 本地 `marked` + `DOMPurify` 渲染并消毒，避免文档里的 HTML 在页面里执行脚本，深色模式下提供「纸张白底」切换
+- **docx** —— 本地 `docx-preview` 保留 Word 的段落与表格排版，移动端自动缩放到屏宽并支持双指/工具栏缩放及白底切换；**xlsx / xls** —— 本地 `SheetJS` 按虚拟滚动表格还原：列宽、合并单元格、行高、单元格底色和数字格式都取自文件，另有冻结的表头行、行号、可拖拽调整的列宽/行高和斑马纹，铺满窗口宽度。不限制行数，只挂载当前视口可见的行，大工作表也能流畅滚动
 - **CSV** —— 解析成同样的表格：自动识别逗号、分号、制表符，引号内可以含分隔符、换行和两个连续引号
-- **JSON** —— 以可折叠的树形打开（json-formatter-js）：默认展开一层，点击键名折叠，标题上显示条目数。查看器顶栏的「树形」勾选框可切换成纯文本；这是页面内的临时偏好，默认勾选，不做任何存储。解析失败的文件会自动回退成文本
-- **纯文本** —— `.txt`、`.log`、`.ini`、`.json`、`.yaml`、各语言源码等按等宽字体显示，带行号，不换行、可横向滚动，上限 2 MB / 5000 行（先到者为准）。不是合法 UTF-8 时回退按 GBK 解码
+- **JSON** —— 以可折叠的树形打开（json-formatter-js）：默认展开一层，点击键名折叠，标题上显示条目数。查看器顶栏的「树形」开关可切换成纯文本；这是页面内的临时偏好，默认开启，不做任何存储。解析失败的文件会自动回退成文本
+- **纯文本** —— `.txt`、`.log`、`.ini`、`.json`、`.yaml`、各语言源码等按等宽字体显示，带行号、一键复制与自动换行开关，上限 2 MB / 5000 行（先到者为准）。不是合法 UTF-8 时回退按 GBK 解码
 - **PDF** —— 用浏览器自带的 PDF 查看器
-- **视频** —— 直接用原生控件播放原文件，走 HTTP `Range`，拖动进度条即时响应，主机不耗 CPU。浏览器没有对应容器/编码的解码器时（HEVC 的 `.mov`、`.avi`、`.wmv`），页面会让主机用 ffmpeg 实时转成 H.264/AAC 流式播放，这条兜底路径只能在已发送的范围内拖动。没有 ffmpeg 时查看器会说明原因并给出下载按钮。底栏显示分辨率、帧率、时长和编码（来自 ffprobe）
+- **视频** —— 全新毛玻璃自定义视频播放器，支持键盘快捷键、倍速、循环、铺满/适应画面、画中画、环境光晕、手势滑动进度与长按 2× 临时倍速。优先通过 HTTP `Range` 直放原文件（支持的浏览器可原生真 HDR 播放）；遇浏览器无法打开的容器或有声黑屏（`videoWidth === 0`）时，自动按三级链路回退：先尝试无损重封装为 fMP4（`-c:v copy` 并为 HEVC 附加 `hvc1` 标签，让 `.mkv` 等容器低 CPU 保真 HDR 播放），仍不可解码时再走硬件加速 H.264/AAC 转码（自动探测 `NVENC` / `QSV` / `AMF` / `VideoToolbox` / `VAAPI`，失败无感回退 CPU）并自动执行 HDR → SDR 色调映射（`zscale + tonemap`）防止画面发灰。底栏展示分辨率、帧率、时长、编码与 HDR 类型（`HDR10` / `HLG` / `Dolby Vision`）
+- **本地视频外链播放器** —— 开启预览后可在桌面端按需勾选 40 款本地播放器（VLC、PotPlayer、IINA、Infuse、SenPlayer、VidHub、MPV、MX Player、XPlayer 等，均内置官方图标）；网页端的视频行菜单与视频查看器顶栏同步出现入口，仅勾选 1 款时一键直达，多款时桌面端展示限高二级菜单、移动端弹出底部选择蒙层，并在唤起前自动暂停网页播放
 
-预览用的 JS 库都在 `internal/transfer/static/vendor/`，按需加载，局域网断网也能用，许可证见该目录的 README。
+所有预览 JS 库与播放器图标均离线内嵌在 `internal/transfer/static/`，按需加载，局域网断网也能用；第三方库许可证见 `internal/transfer/static/vendor/README.md`。
 
 ### 预览与查看
 
-桌面窗口选项区里的一个开关，控制除「纯文件传输」以外的一切：列表缩略图和网页查看器。默认关闭，此时浏览器只显示文件名、大小和时间——没有缩略图，`/api/thumb`、`/api/preview/info`、转码接口都不响应，也没有任何可点开的行。开关状态写在 `lan-drop.ini` 的 `thumbnails`，服务启动与否都能改，关闭时会立即清除缓存。
+桌面窗口选项区里的一个开关，控制除「纯文件传输」以外的一切：列表缩略图、网页查看器与本地视频外链。默认关闭，此时浏览器只显示文件名、大小和时间——没有缩略图，`/api/thumb`、`/api/preview/info`、转码接口都不响应，也没有任何可点开的行。开关状态写在 `lan-drop.ini` 的 `thumbnails`，服务启动与否都能改，关闭时会立即清除缓存。
 
+- 开启后，开关旁会出现「设置本地视频外链」按钮：弹窗默认定位在「推荐」分类，支持按 Windows / macOS / Linux / iOS / Android 筛选并持久化至 `lan-drop.ini` 的 `external_players`
 - JPEG / PNG / GIF / WebP / BMP / TIFF 由程序自己解码，无外部依赖
-- PATH 里有 `ffmpeg` 时额外支持视频、HEIC/HEIF、AVIF 预览，并能在查看器里把浏览器播不了的视频转码播放；没有就退回通用图标，这类视频只能下载。没装的话看 [安装 ffmpeg](docs/ffmpeg.zh-CN.md)，下载加配置环境变量大约三分钟
+- PATH 里有 `ffmpeg` 时额外支持视频、HEIC/HEIF、AVIF 预览，并能在查看器里无损封装或硬件加速转码（含视频播放与缩略图 HDR → SDR 色调映射）；没有就退回通用图标，这类视频可下载或通过本地播放器打开。没装的话看 [安装 ffmpeg](docs/ffmpeg.zh-CN.md)，下载加配置环境变量大约三分钟
 - 缓存放在系统缓存目录（`%LOCALAPPDATA%\lan-drop\thumbs` / `~/.cache/lan-drop/thumbs`），7 天未用或总量超过 256 MB 时自动淘汰。用户清理系统缓存同样会删掉它，不影响任何原文件
 - 缓存键是「路径 + 大小 + 修改时间」，覆盖同名文件会自然换图。唯一看不出来的是「大小和修改时间都完全相同」的替换（保留时间戳的拷贝、FAT 的 2 秒精度），此时旧图标会留到文件下次被改动
 - 单张约 4 KB，并发解码限制为 2，不会抢传输的 CPU
@@ -215,10 +221,10 @@ filter = *.tmp; node_modules; re:^\.(git|svn)$
 |---|---|---|
 | GET | `/` | 共享目录选择页（只有一个共享时直接跳转） |
 | GET | `/s/{share}/{dir}` | 服务端渲染的目录页 |
-| GET | `/static/` | 样式与脚本，按构建号长期缓存 |
-| GET | `/api/thumb?share=&path=&v=&size=large` | 缩略图默认裁成正方形；`size=large` 等比缩放供查看器使用。`v` 仅用于浏览器缓存 |
-| GET | `/api/preview/info?share=&path=` | 查看器用的文件元数据：像素、DPI、帧率、时长、编码，缺项不返回 |
-| GET | `/api/media/transcode?share=&path=` | 浏览器无法解码的视频实时转成 H.264/AAC 的 MP4 流；需要 ffmpeg，返回的是编码器管道，不落地文件 |
+| GET | `/static/` | 样式、脚本与内置播放器图标，按构建号长期缓存 |
+| GET | `/api/thumb?share=&path=&v=&size=large` | 缩略图默认裁成正方形；`size=large` 等比缩放供查看器使用（HDR 源自动做 SDR 色调映射）。`v` 仅用于浏览器缓存 |
+| GET | `/api/preview/info?share=&path=` | 查看器用的文件元数据：像素、DPI、帧率、时长、编码、HDR 类型及杜比视界 Profile，缺项不返回 |
+| GET | `/api/media/transcode?share=&path=&mode=` | 实时 fMP4 视频流（`mode=remux` 无损封装保留原画 HDR；`mode=sdr` 硬件加速 H.264/AAC 转码并自动做 HDR → SDR 色调映射）；需要 ffmpeg，管道直出不落地 |
 | GET | `/api/list?share=&dir=` | 目录列表；`share` 为空时返回虚拟根 |
 | GET | `/api/download?share=&path=&inline=1` | 单文件下载，支持 `Range`；`inline=1` 时改为内联显示，供查看器使用 |
 | GET / POST | `/api/download/zip?share=&dir=&paths=...` | 批量打包；`paths` 可重复，POST 用表单体提交大量选择 |
@@ -269,14 +275,17 @@ internal/i18n        消息表与系统语言检测
 internal/transfer    HTTP 服务、路径校验、流式收发、进度上报
   server.go          监听器生命周期、路由注册、路径解析
   handlers.go        单文件下载与写入类接口
-  thumb.go           缩略图与查看器大图的渲染、缓存与淘汰
-  preview_info.go    查看器用的像素、DPI、帧率、时长、编码探测
-  media.go           浏览器解码不了时的 H.264/AAC 实时转码
+  thumb.go           缩略图与查看器大图的渲染（含 HDR 色调映射）、缓存与淘汰
+  preview_info.go    查看器用的像素、DPI、HDR 标识、帧率、时长与编码探测
+  hdr.go             HDR 视频流探测、滤镜能力检测与色调映射链
+  hwaccel.go         FFmpeg 硬件编解码探测（NVENC/QSV/AMF/VideoToolbox/VAAPI）与 CPU 回退
+  media.go           无损 fMP4 封装与硬件加速 H.264/AAC 实时转码
+  external_players.go 40 款本地视频播放器目录与外链协议规范化
   zip.go             流式批量打包、目录遍历、条目命名
   netutil.go         端口探测、局域网 IP 排序
-  view.go            页面渲染：模板数据、路径构建、语言解析
+  view.go            页面渲染：模板数据、路径构建、语言解析与共享 PlayerIconsFS
   templates/         html/template 模板（页面骨架、列表、图标）
-  static/            浏览器端 CSS 与 JS，按构建号长期缓存
+  static/            模块化浏览器 CSS/JS（app、player、viewer、sheet、upload）及内置播放器图标
 ```
 
 ## 安全说明
