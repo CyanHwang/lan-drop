@@ -66,8 +66,8 @@ const (
 	// thumbRenderVersion is part of the key so a change to the renderer cannot
 	// serve last week's renditions for seven days. v3 assembles tiled HEIC
 	// pictures; v4 applies the container's rotation, which v3 left lying on
-	// its side.
-	thumbRenderVersion = "v4"
+	// its side; v5 applies HDR-to-SDR tone mapping on HDR video frames.
+	thumbRenderVersion = "v5"
 	// thumbTimeout bounds one ffmpeg run. A damaged file must not hold a
 	// worker forever.
 	thumbTimeout = 20 * time.Second
@@ -602,13 +602,28 @@ func (s *Server) ffmpegThumb(abs string, st os.FileInfo, edge int, cover bool) (
 		}
 	}
 
+	var tm string
+	if isVideoName(abs) || stillFrameFormat(abs) {
+		if info := s.probeVideoInfo(abs, st, isVideoName(abs)); info.IsHDR() {
+			tm = hdrToneMapFilter(info, probeFfmpegCaps(bin))
+		}
+	}
+
 	plain := "[0:v]" + strings.TrimPrefix(tail, ",") + "[v]"
 	filter := plain
 	if grid != nil {
-		filter = grid.chain(tail)
+		if tm != "" {
+			filter = grid.chain(tail + "," + tm)
+		} else {
+			filter = grid.chain(tail)
+		}
+	} else if tm != "" {
+		filter = "[0:v]" + strings.TrimPrefix(tail, ",") + "," + tm + "[v]"
 	}
 
-	run := func(seek, fc string) ([]byte, error) {
+	hwDec := isVideoName(abs) && probeFfmpegHW(bin).HasHWDecode
+
+	run := func(seek, fc string, useHW bool) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), thumbTimeout)
 		defer cancel()
 		args := []string{"-nostdin", "-loglevel", "error"}
@@ -617,6 +632,8 @@ func (s *Server) ffmpegThumb(abs string, st os.FileInfo, edge int, cover bool) (
 		// phone clip needs.
 		if !isVideoName(abs) {
 			args = append(args, "-noautorotate")
+		} else if useHW {
+			args = append(args, "-hwaccel", "auto")
 		}
 		if seek != "" {
 			// Before -i, so ffmpeg seeks the container instead of decoding
@@ -643,15 +660,30 @@ func (s *Server) ffmpegThumb(abs string, st os.FileInfo, edge int, cover bool) (
 	// Two seconds in is past the fade-in most videos open with. A clip shorter
 	// than that has no frame there, so fall back to the first one.
 	if isVideoName(abs) {
-		if data, err := run("2", filter); err == nil {
+		if hwDec {
+			if data, err := run("2", filter, true); err == nil {
+				return data, nil
+			}
+		}
+		if data, err := run("2", filter, false); err == nil {
+			return data, nil
+		}
+		if filter != plain {
+			if data, err := run("2", plain, false); err == nil {
+				return data, nil
+			}
+		}
+	}
+	if hwDec {
+		if data, err := run("", filter, true); err == nil {
 			return data, nil
 		}
 	}
-	data, err := run("", filter)
-	if err != nil && grid != nil {
-		// A build without xstack, or a file whose tile list lies, still gets a
-		// preview of the first tile rather than no preview at all.
-		return run("", plain)
+	data, err := run("", filter, false)
+	if err != nil && filter != plain {
+		// A build without xstack/zscale, or a file whose tile list or color
+		// tags lie, still gets a preview rather than no preview at all.
+		return run("", plain, false)
 	}
 	return data, err
 }

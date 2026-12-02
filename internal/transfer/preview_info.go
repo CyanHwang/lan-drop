@@ -1,9 +1,7 @@
 package transfer
 
 import (
-	"context"
 	"encoding/binary"
-	"encoding/json"
 	"image"
 	"math"
 	"net/http"
@@ -12,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/CyanHwang/lan-drop/internal/i18n"
 )
@@ -27,6 +24,8 @@ type previewMeta struct {
 	FrameRate float64 `json:"frameRate,omitempty"`
 	Duration  float64 `json:"duration,omitempty"`
 	Codec     string  `json:"codec,omitempty"`
+	HDR       string  `json:"hdr,omitempty"`
+	DVProfile int     `json:"dvProfile,omitempty"`
 }
 
 // FfprobePath returns the companion binary of ffmpeg. It is optional for the
@@ -71,7 +70,7 @@ func (s *Server) handlePreviewInfo(w http.ResponseWriter, r *http.Request) {
 	case nativeImage(abs):
 		meta = imageMeta(abs)
 	case isVideoName(abs):
-		meta = s.probeMeta(abs, true)
+		meta = s.probeMeta(abs, st, true)
 	case stillFrameFormat(abs):
 		// HEIC and AVIF are single pictures in a container ffprobe also
 		// understands. It reports them as a one-frame video at 90000 fps, which
@@ -87,8 +86,11 @@ func (s *Server) handlePreviewInfo(w http.ResponseWriter, r *http.Request) {
 				w, h = h, w
 			}
 			meta = previewMeta{Width: w, Height: h}
+			if extra := s.probeVideoInfo(abs, st, false); extra.HDR != "" {
+				meta.HDR = extra.HDR
+			}
 		} else {
-			meta = s.probeMeta(abs, false)
+			meta = s.probeMeta(abs, st, false)
 			// A single-tile HEIF still carries its rotation in the container,
 			// and the viewer shows the rotated picture.
 			if rot := readHeifTransform(abs); rot.swapped() {
@@ -132,11 +134,62 @@ func imageMeta(abs string) previewMeta {
 		switch ext {
 		case ".jpg", ".jpeg":
 			meta.DPI = jpegDPI(data[:n])
+			meta.HDR = jpegHDR(data[:n])
 		case ".png":
 			meta.DPI = pngDPI(data[:n])
+			meta.HDR = pngHDR(data[:n])
 		}
 	}
 	return meta
+}
+
+// jpegHDR checks JPEG APP1 XMP metadata in the leading header for Ultra HDR
+// (ISO 21496-1 / Google hdrgm) or Apple HDR Gain Map markers.
+func jpegHDR(b []byte) string {
+	if len(b) < 4 || b[0] != 0xff || b[1] != 0xd8 {
+		return ""
+	}
+	s := string(b)
+	if strings.Contains(s, "hdrgm:Version") || strings.Contains(s, "http://ns.adobe.com/hdr-gain-map/") {
+		return "Ultra HDR"
+	}
+	if strings.Contains(s, "HDRGainMapVersion") || strings.Contains(s, "apdi:AuxiliaryImageType") && strings.Contains(s, "hdrgainmap") {
+		return "HDR"
+	}
+	return ""
+}
+
+// pngHDR reads the PNG 3rd Edition cICP chunk (color primaries, transfer,
+// matrix, full range) to detect PQ (HDR10) and HLG PNG images.
+func pngHDR(b []byte) string {
+	if len(b) < 16 || string(b[:8]) != "\x89PNG\r\n\x1a\n" {
+		return ""
+	}
+	for i := 8; i+12 <= len(b); {
+		n := int(binary.BigEndian.Uint32(b[i : i+4]))
+		typ := string(b[i+4 : i+8])
+		if i+12+n > len(b) {
+			break
+		}
+		if typ == "cICP" && n >= 4 {
+			primaries := b[i+8]
+			transfer := b[i+9]
+			switch transfer {
+			case 16:
+				return "HDR10"
+			case 18:
+				return "HLG"
+			}
+			if primaries == 9 { // BT.2020
+				return "HDR"
+			}
+		}
+		if typ == "IDAT" {
+			break
+		}
+		i += 12 + n
+	}
+	return ""
 }
 
 // jpegDPI walks the marker segments until the first scan, reading the JFIF
@@ -203,58 +256,18 @@ func pngDPI(b []byte) int {
 // AVIF). moving is false for those still pictures, which drops the timing
 // fields ffprobe invents for them. A zero struct comes back on any failure; the
 // viewer has its own placeholder for "not available".
-func (s *Server) probeMeta(abs string, moving bool) previewMeta {
-	bin := FfprobePath()
-	if bin == "" {
-		return previewMeta{}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	args := []string{
-		"-v", "error",
-		"-select_streams", "v:0",
-		"-show_entries", "stream=width,height,r_frame_rate,avg_frame_rate,codec_name",
-		"-show_entries", "format=duration",
-		"-of", "json", abs,
-	}
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.SysProcAttr = quietProc()
-	out, err := cmd.Output()
-	if err != nil {
-		return previewMeta{}
-	}
-
-	var doc struct {
-		Streams []struct {
-			Width        int    `json:"width"`
-			Height       int    `json:"height"`
-			RFrameRate   string `json:"r_frame_rate"`
-			AvgFrameRate string `json:"avg_frame_rate"`
-			CodecName    string `json:"codec_name"`
-		} `json:"streams"`
-		Format struct {
-			Duration string `json:"duration"`
-		} `json:"format"`
-	}
-	if err := json.Unmarshal(out, &doc); err != nil || len(doc.Streams) == 0 {
-		return previewMeta{}
-	}
-	st := doc.Streams[0]
+func (s *Server) probeMeta(abs string, st os.FileInfo, moving bool) previewMeta {
+	info := s.probeVideoInfo(abs, st, moving)
 	meta := previewMeta{
-		Width:  st.Width,
-		Height: st.Height,
-		Codec:  st.CodecName,
+		Width:     info.Width,
+		Height:    info.Height,
+		Codec:     info.Codec,
+		HDR:       info.HDR,
+		DVProfile: info.DVProfile,
 	}
-	if !moving {
-		return meta
-	}
-	// avg_frame_rate is the honest one for variable frame rate files.
-	meta.FrameRate = parseRate(st.AvgFrameRate)
-	if meta.FrameRate <= 0 {
-		meta.FrameRate = parseRate(st.RFrameRate)
-	}
-	if d, err := strconv.ParseFloat(doc.Format.Duration, 64); err == nil && d > 0 {
-		meta.Duration = d
+	if moving {
+		meta.FrameRate = info.FrameRate
+		meta.Duration = info.Duration
 	}
 	return meta
 }
