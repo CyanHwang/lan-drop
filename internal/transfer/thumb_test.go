@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -399,5 +400,31 @@ func TestThumbSizeLimitAppliesToImagesNotVideos(t *testing.T) {
 	vidResp.Body.Close()
 	if vidResp.StatusCode != http.StatusOK {
 		t.Fatalf("large video thumb -> %d, want 200", vidResp.StatusCode)
+	}
+}
+
+func TestThumbRendersPNG(t *testing.T) {
+	isolateThumbCache(t)
+	s, base, root, share := newTestServer(t)
+	s.SetThumbnails(true)
+
+	f, err := os.Create(filepath.Join(root, "shot.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 240, 160))); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	resp := do(t, "GET", base+"/api/thumb?share="+share+"&path=shot.png", nil, nil)
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("png thumb -> %d, want 200", resp.StatusCode)
+	}
+	if _, err := jpeg.Decode(bytes.NewReader(body)); err != nil {
+		t.Fatalf("png thumb not valid JPEG: %v", err)
 	}
 }

@@ -31,6 +31,7 @@ import (
 	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 	_ "image/gif"
+	_ "image/png"
 )
 
 // Thumbnails are the one thing this server does that costs real CPU: a 12 MP
