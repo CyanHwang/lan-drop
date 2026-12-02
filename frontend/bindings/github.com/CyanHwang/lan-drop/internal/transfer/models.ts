@@ -6,12 +6,13 @@
  * a LAN video stream to via a custom URL scheme or Android Intent URI.
  * 
  * Templates support these placeholders resolved on the client:
- *   {url}        raw absolute video URL
- *   {e_url}      percent-encoded video URL
- *   {scheme}     "http" or "https"
- *   {no_scheme}  absolute URL without leading "http://" or "https://"
- *   {e_name}     percent-encoded file name
- *   {b64_url}    URL-safe Base64 (unpadded) video URL
+ * 
+ * 	{url}        raw absolute video URL
+ * 	{e_url}      percent-encoded video URL
+ * 	{scheme}     "http" or "https"
+ * 	{no_scheme}  absolute URL without leading "http://" or "https://"
+ * 	{e_name}     percent-encoded file name
+ * 	{b64_url}    URL-safe Base64 (unpadded) video URL
  */
 export interface ExternalPlayer {
     "id": string;

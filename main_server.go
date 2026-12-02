@@ -71,13 +71,13 @@ func main() {
 
 	srv := transfer.New(nil)
 	info, err := srv.StartWithOptions(list, transfer.StartOptions{
-		Port:         port,
-		Host:         host,
-		StrictPort:   !*autoPort,
-		ReadOnly:     *readOnly,
-		Lang:         configuredLang(cfg.Language),
-		ShowHidden:   cfg.ShowHidden,
-		ShowDotfiles: cfg.ShowDotfiles,
+		Port:            port,
+		Host:            host,
+		StrictPort:      !*autoPort,
+		ReadOnly:        *readOnly,
+		Lang:            configuredLang(cfg.Language),
+		ShowHidden:      cfg.ShowHidden,
+		ShowDotfiles:    cfg.ShowDotfiles,
 		Filter:          cfg.Filter,
 		Thumbnails:      cfg.Thumbnails || *thumbs,
 		ExternalPlayers: cfg.ExternalPlayers,
